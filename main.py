@@ -1,154 +1,328 @@
 #!/usr/bin/env python3
-"""Generate 'Snowman on His First Beach Job: The Melting Ice Cream Seller' (1024x1024).
+"""Generate a 1024x1024 seaside poster illustration of a melting snowman
+on his first day working as a beach ice-cream vendor.
 
-Draws a flat-inked storybook beach illustration purely with Pillow primitives
-at 2x supersampling (2048x2048 -> 1024x1024 LANCZOS). No external assets,
-no downloads, and zero text or logos.
+Pure Python standard library only (no Pillow, no numpy, no external assets).
+Renders at 2x supersampling (2048x2048) and box-downsamples to 1024x1024.
 """
 
-from __future__ import annotations
-
 import math
-import sys
-from pathlib import Path
-from typing import Iterable, Sequence, Tuple
+import os
+import struct
+import zlib
 
-from PIL import Image, ImageDraw
-
-Point = Tuple[float, float]
-Color = Tuple[int, int, int] | Tuple[int, int, int, int]
-
-# Output and supersampling dimensions
+# Output dimensions (rendered at SCALE * OUT_SIZE, then box-downsampled)
 OUT_SIZE = 1024
 SCALE = 2
-W = OUT_SIZE * SCALE
-H = OUT_SIZE * SCALE
 
-# Deliberate limited summer-poster palette (no generic AI neon/rainbow gradients)
-INK = (36, 30, 32)  # Warm deep espresso outline
-INK_SOFT = (74, 58, 52)
-
-SKY_TOP = (84, 168, 192)
-SKY_UPPER = (106, 184, 204)
-SKY_MID = (138, 206, 218)
-SKY_LOWER = (176, 222, 226)
-SKY_LOW = (214, 236, 228)
-CLOUD_FILL = (252, 249, 240)
-CLOUD_SHADOW = (224, 236, 236)
-
-SUN_RAY = (248, 222, 138, 92)
-SUN_HALO = (252, 228, 148, 115)
-SUN_OUTER = (245, 168, 52)
-SUN_INNER = (255, 214, 92)
-SUN_CORE = (255, 242, 178)
-HEAT_LINE = (244, 174, 72)
-
-SEA_DEEP = (26, 114, 134)
-SEA_MID = (38, 142, 158)
-SEA_LIGHT = (68, 172, 182)
-FOAM = (245, 252, 252)
-
-SAND_MAIN = (244, 204, 134)
-SAND_WARM = (232, 185, 110)
-SAND_SHADOW = (198, 148, 82)
-SAND_WET = (176, 124, 64)
-SAND_PEBBLE = (212, 164, 96)
-
-PUDDLE_BASE = (112, 200, 226)
-PUDDLE_MID = (164, 226, 242)
-PUDDLE_SHINE = (238, 253, 255)
-PUDDLE_REFLECT_SNOW = (216, 242, 248)
-
-SNOW_MAIN = (249, 252, 255)
-SNOW_SHADOW = (202, 228, 244)
-SNOW_DEEP = (158, 198, 224)
-DRIP_FILL = (174, 226, 244)
-DRIP_SHINE = (246, 253, 255)
-
-CORAL = (224, 86, 68)
-CORAL_DARK = (180, 60, 48)
-CORAL_WET = (152, 54, 48)
-CREAM = (253, 246, 232)
-CREAM_SHADOW = (232, 220, 198)
-CREAM_WET = (206, 212, 206)
-
-CART_BODY = (232, 245, 238)
-CART_SHADE = (196, 222, 212)
-CART_METAL = (196, 212, 218)
-CART_METAL_HI = (234, 244, 248)
-WOOD = (184, 118, 66)
-WOOD_DARK = (138, 84, 44)
-TWIG = (122, 74, 44)
-TWIG_LIGHT = (158, 102, 62)
-
-CARROT = (242, 118, 34)
-CARROT_SHADOW = (198, 82, 18)
-COAL = (44, 42, 46)
-COAL_HI = (116, 116, 124)
-BLUSH = (242, 144, 134)
-
-CONE_WAFFLE = (224, 162, 84)
-CONE_DARK = (178, 118, 52)
-SCOOP_PINK = (244, 148, 166)
-SCOOP_PINK_SHADE = (214, 112, 134)
-SCOOP_VANILLA = (255, 246, 214)
-SCOOP_VANILLA_SHADE = (234, 218, 174)
-CHERRY = (212, 46, 54)
-
-CRAB_RED = (230, 74, 54)
-CRAB_DARK = (184, 50, 36)
-CRAB_BELLY = (248, 158, 120)
-COIN_GOLD = (248, 198, 66)
-COIN_DARK = (206, 146, 36)
-
-BADGE_TEAL = (34, 136, 148)
+# Disciplined mid-century seaside poster palette
+NAVY = (20, 36, 61)
+CREAM_SKY = (252, 243, 222)
+SKY_GLOW = (249, 234, 200)
+CLOUD_WHITE = (255, 250, 240)
+SUN_YELLOW = (251, 198, 56)
+SUN_CORE = (255, 222, 108)
+SUN_WARM = (242, 158, 42)
+SEA_TURQ = (44, 174, 178)
+SEA_DEEP = (27, 134, 146)
+SEA_FOAM = (248, 250, 246)
+SAND_LIGHT = (244, 212, 152)
+SAND_WARM = (234, 196, 130)
+SAND_SHADOW = (210, 168, 106)
+SNOW_WHITE = (249, 252, 255)
+SNOW_MID = (224, 239, 249)
+SNOW_SHADE = (190, 220, 238)
+PUDDLE_LIGHT = (138, 212, 232)
+PUDDLE_DEEP = (82, 172, 202)
+CORAL = (237, 94, 82)
+CORAL_DARK = (194, 62, 58)
+CORAL_LIGHT = (248, 138, 124)
+CARROT = (240, 122, 36)
+CARROT_SHADE = (196, 84, 22)
+TWIG_BROWN = (118, 72, 44)
+TWIG_LIGHT = (146, 94, 58)
+WAFFLE = (224, 168, 92)
+WAFFLE_DARK = (176, 118, 52)
+MINT = (128, 212, 174)
+MINT_DARK = (86, 174, 138)
+CREAM_CART = (250, 242, 224)
+CART_SHADE = (228, 214, 190)
+METAL = (188, 202, 214)
 
 
-def sx(v: float) -> float:
-    return v * SCALE
+class Canvas:
+    """Fast scanline-based RGB pixel buffer operating in logical 1024-space
+    backed by an internal supersampled (2048x2048) bytearray raster."""
+
+    def __init__(self, logical_w, logical_h, scale=2, bg=CREAM_SKY):
+        self.logical_w = logical_w
+        self.logical_h = logical_h
+        self.scale = scale
+        self.width = logical_w * scale
+        self.height = logical_h * scale
+        self._tiles = {}
+        bg_row = self._tile(bg)
+        self.rows = [bytearray(bg_row) for _ in range(self.height)]
+
+    def _tile(self, color):
+        tile = self._tiles.get(color)
+        if tile is None:
+            tile = bytes(color) * self.width
+            self._tiles[color] = tile
+        return tile
+
+    def _fill_span_px(self, y, x0, x1, tile):
+        if y < 0 or y >= self.height:
+            return
+        if x0 < 0:
+            x0 = 0
+        if x1 > self.width:
+            x1 = self.width
+        if x1 <= x0:
+            return
+        n = (x1 - x0) * 3
+        self.rows[y][x0 * 3 : x1 * 3] = tile[:n]
+
+    def fill_rect(self, x0, y0, x1, y1, color):
+        s = self.scale
+        ix0 = max(0, int(round(min(x0, x1) * s)))
+        ix1 = min(self.width, int(round(max(x0, x1) * s)))
+        iy0 = max(0, int(round(min(y0, y1) * s)))
+        iy1 = min(self.height, int(round(max(y0, y1) * s)))
+        if ix1 <= ix0 or iy1 <= iy0:
+            return
+        tile = self._tile(color)
+        seg = tile[: (ix1 - ix0) * 3]
+        a, b = ix0 * 3, ix1 * 3
+        rows = self.rows
+        for y in range(iy0, iy1):
+            rows[y][a:b] = seg
+
+    def fill_circle(self, cx, cy, r, color):
+        if r <= 0:
+            return
+        s = self.scale
+        px = cx * s
+        py = cy * s
+        pr = r * s
+        pr2 = pr * pr
+        iy0 = max(0, int(math.floor(py - pr)))
+        iy1 = min(self.height - 1, int(math.ceil(py + pr)))
+        tile = self._tile(color)
+        w = self.width
+        rows = self.rows
+        for y in range(iy0, iy1 + 1):
+            dy = (y + 0.5) - py
+            rem = pr2 - dy * dy
+            if rem <= 0.0:
+                continue
+            dx = math.sqrt(rem)
+            ix0 = max(0, int(math.floor(px - dx + 0.5)))
+            ix1 = min(w, int(math.ceil(px + dx - 0.5)))
+            if ix1 > ix0:
+                rows[y][ix0 * 3 : ix1 * 3] = tile[: (ix1 - ix0) * 3]
+
+    def fill_ellipse(self, cx, cy, rx, ry, color):
+        if rx <= 0 or ry <= 0:
+            return
+        s = self.scale
+        px = cx * s
+        py = cy * s
+        prx = rx * s
+        pry = ry * s
+        inv_ry2 = 1.0 / (pry * pry)
+        iy0 = max(0, int(math.floor(py - pry)))
+        iy1 = min(self.height - 1, int(math.ceil(py + pry)))
+        tile = self._tile(color)
+        w = self.width
+        rows = self.rows
+        for y in range(iy0, iy1 + 1):
+            dy = (y + 0.5) - py
+            t = 1.0 - dy * dy * inv_ry2
+            if t <= 0.0:
+                continue
+            dx = prx * math.sqrt(t)
+            ix0 = max(0, int(math.floor(px - dx + 0.5)))
+            ix1 = min(w, int(math.ceil(px + dx - 0.5)))
+            if ix1 > ix0:
+                rows[y][ix0 * 3 : ix1 * 3] = tile[: (ix1 - ix0) * 3]
+
+    def _poly_edges_px(self, pts):
+        s = self.scale
+        n = len(pts)
+        edges = []
+        min_y = self.height
+        max_y = -1
+        for i in range(n):
+            x0, y0 = pts[i]
+            x1, y1 = pts[(i + 1) % n]
+            x0 *= s
+            y0 *= s
+            x1 *= s
+            y1 *= s
+            if y0 == y1:
+                continue
+            if y0 < y1:
+                ylo, yhi, xlo = y0, y1, x0
+                inv_m = (x1 - x0) / (y1 - y0)
+            else:
+                ylo, yhi, xlo = y1, y0, x1
+                inv_m = (x0 - x1) / (y0 - y1)
+            edges.append((ylo, yhi, xlo, inv_m))
+            if ylo < min_y:
+                min_y = ylo
+            if yhi > max_y:
+                max_y = yhi
+        return edges, min_y, max_y
+
+    def fill_polygon(self, pts, color):
+        if len(pts) < 3:
+            return
+        edges, min_y, max_y = self._poly_edges_px(pts)
+        if not edges:
+            return
+        iy0 = max(0, int(math.floor(min_y)))
+        iy1 = min(self.height - 1, int(math.ceil(max_y)))
+        if iy1 < iy0:
+            return
+        tile = self._tile(color)
+        w = self.width
+        rows = self.rows
+        for y in range(iy0, iy1 + 1):
+            yf = y + 0.5
+            xs = []
+            for ylo, yhi, xlo, inv_m in edges:
+                if ylo <= yf < yhi:
+                    xs.append(xlo + (yf - ylo) * inv_m)
+            if len(xs) < 2:
+                continue
+            xs.sort()
+            row = rows[y]
+            for i in range(0, len(xs) - 1, 2):
+                ix0 = max(0, int(math.floor(xs[i] + 0.5)))
+                ix1 = min(w, int(math.ceil(xs[i + 1] - 0.5)))
+                if ix1 > ix0:
+                    row[ix0 * 3 : ix1 * 3] = tile[: (ix1 - ix0) * 3]
+
+    def fill_capsule(self, x0, y0, x1, y1, r, color):
+        if r <= 0:
+            return
+        dx = x1 - x0
+        dy = y1 - y0
+        dist = math.hypot(dx, dy)
+        if dist < 1e-6:
+            self.fill_circle(x0, y0, r, color)
+            return
+        nx = -dy * (r / dist)
+        ny = dx * (r / dist)
+        quad = [
+            (x0 + nx, y0 + ny),
+            (x1 + nx, y1 + ny),
+            (x1 - nx, y1 - ny),
+            (x0 - nx, y0 - ny),
+        ]
+        self.fill_polygon(quad, color)
+        self.fill_circle(x0, y0, r, color)
+        self.fill_circle(x1, y1, r, color)
+
+    def stroke_polyline(self, pts, width, color, closed=False):
+        n = len(pts)
+        if n < 2:
+            return
+        r = width * 0.5
+        end = n if closed else n - 1
+        for i in range(end):
+            p0 = pts[i]
+            p1 = pts[(i + 1) % n]
+            self.fill_capsule(p0[0], p0[1], p1[0], p1[1], r, color)
+
+    def fill_and_stroke_poly(self, pts, fill_color, stroke_color=NAVY, stroke_width=6.0):
+        self.fill_polygon(pts, fill_color)
+        if stroke_width > 0:
+            self.stroke_polyline(pts, stroke_width, stroke_color, closed=True)
+
+    def fill_and_stroke_circle(self, cx, cy, r, fill_color, stroke_color=NAVY, stroke_width=6.0):
+        if stroke_width > 0:
+            self.fill_circle(cx, cy, r + stroke_width * 0.5, stroke_color)
+        self.fill_circle(cx, cy, max(0.0, r - stroke_width * 0.5), fill_color)
+
+    def fill_and_stroke_ellipse(self, cx, cy, rx, ry, fill_color, stroke_color=NAVY, stroke_width=6.0):
+        pts = ellipse_pts(cx, cy, rx, ry, 0.0, 56)
+        self.fill_and_stroke_poly(pts, fill_color, stroke_color, stroke_width)
+
+    def halftone_in_poly(self, pts, color, spacing=12.0, dot_r=2.3, stagger=True):
+        """Render retro screenprint halftone dots strictly clipped inside a polygon."""
+        if len(pts) < 3:
+            return
+        edges, min_y_px, max_y_px = self._poly_edges_px(pts)
+        if not edges:
+            return
+        s = self.scale
+        min_y = max(0.0, min_y_px / s)
+        max_y = min(float(self.logical_h), max_y_px / s)
+        y_start = math.floor(min_y / spacing) * spacing
+        row_idx = int(round(y_start / spacing))
+        y = y_start
+        while y <= max_y:
+            yf = y * s + 0.5
+            xs = []
+            for ylo, yhi, xlo, inv_m in edges:
+                if ylo <= yf < yhi:
+                    xs.append((xlo + (yf - ylo) * inv_m) / s)
+            if len(xs) >= 2:
+                xs.sort()
+                x_off = (spacing * 0.5) if (stagger and (row_idx & 1)) else 0.0
+                for i in range(0, len(xs) - 1, 2):
+                    xa = xs[i] + dot_r + 0.8
+                    xb = xs[i + 1] - dot_r - 0.8
+                    if xb <= xa:
+                        continue
+                    k = math.ceil((xa - x_off) / spacing)
+                    gx = x_off + k * spacing
+                    while gx <= xb:
+                        self.fill_circle(gx, y, dot_r, color)
+                        gx += spacing
+            y += spacing
+            row_idx += 1
 
 
-def sp(pt: Point) -> Tuple[float, float]:
-    return (pt[0] * SCALE, pt[1] * SCALE)
+# --- Geometry helpers ---
 
-
-def spts(pts: Iterable[Point]) -> list[Tuple[float, float]]:
-    return [(x * SCALE, y * SCALE) for x, y in pts]
-
-
-def cubic_bezier(p0: Point, p1: Point, p2: Point, p3: Point, steps: int = 24) -> list[Point]:
-    out: list[Point] = []
+def quad_bezier(p0, p1, p2, steps=16):
+    pts = []
     for i in range(steps + 1):
         t = i / steps
         mt = 1.0 - t
-        x = (mt**3) * p0[0] + 3 * (mt**2) * t * p1[0] + 3 * mt * (t**2) * p2[0] + (t**3) * p3[0]
-        y = (mt**3) * p0[1] + 3 * (mt**2) * t * p1[1] + 3 * mt * (t**2) * p2[1] + (t**3) * p3[1]
-        out.append((x, y))
-    return out
+        x = mt * mt * p0[0] + 2 * mt * t * p1[0] + t * t * p2[0]
+        y = mt * mt * p0[1] + 2 * mt * t * p1[1] + t * t * p2[1]
+        pts.append((x, y))
+    return pts
 
 
-def quad_bezier(p0: Point, p1: Point, p2: Point, steps: int = 18) -> list[Point]:
-    out: list[Point] = []
+def cubic_bezier(p0, p1, p2, p3, steps=20):
+    pts = []
     for i in range(steps + 1):
         t = i / steps
         mt = 1.0 - t
-        x = (mt**2) * p0[0] + 2 * mt * t * p1[0] + (t**2) * p2[0]
-        y = (mt**2) * p0[1] + 2 * mt * t * p1[1] + (t**2) * p2[1]
-        out.append((x, y))
-    return out
+        mt2 = mt * mt
+        t2 = t * t
+        x = mt2 * mt * p0[0] + 3 * mt2 * t * p1[0] + 3 * mt * t2 * p2[0] + t2 * t * p3[0]
+        y = mt2 * mt * p0[1] + 3 * mt2 * t * p1[1] + 3 * mt * t2 * p2[1] + t2 * t * p3[1]
+        pts.append((x, y))
+    return pts
 
 
-def smooth_closed_curve(control_pts: Sequence[Point], samples_per_seg: int = 16) -> list[Point]:
-    """Generate a smooth closed Catmull-Rom spline through control points."""
-    n = len(control_pts)
-    result: list[Point] = []
+def catmull_rom_closed(ctrl, steps=10):
+    """Smooth closed spline passing through control points."""
+    n = len(ctrl)
+    pts = []
     for i in range(n):
-        p0 = control_pts[(i - 1) % n]
-        p1 = control_pts[i]
-        p2 = control_pts[(i + 1) % n]
-        p3 = control_pts[(i + 2) % n]
-        for j in range(samples_per_seg):
-            t = j / samples_per_seg
+        p0 = ctrl[(i - 1) % n]
+        p1 = ctrl[i]
+        p2 = ctrl[(i + 1) % n]
+        p3 = ctrl[(i + 2) % n]
+        for j in range(steps):
+            t = j / steps
             t2 = t * t
             t3 = t2 * t
             x = 0.5 * (
@@ -163,892 +337,927 @@ def smooth_closed_curve(control_pts: Sequence[Point], samples_per_seg: int = 16)
                 + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2
                 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3
             )
-            result.append((x, y))
-    return result
-
-
-def stroke_closed(draw: ImageDraw.ImageDraw, pts: Sequence[Point], width: float = 4.5, color: Color = INK) -> None:
-    scaled = spts(pts)
-    if len(scaled) < 2:
-        return
-    closed = list(scaled) + [scaled[0]]
-    w = max(1, int(round(width * SCALE)))
-    draw.line(closed, fill=color, width=w, joint="curve")
-
-
-def stroke_open(draw: ImageDraw.ImageDraw, pts: Sequence[Point], width: float = 4.5, color: Color = INK) -> None:
-    scaled = spts(pts)
-    if len(scaled) < 2:
-        return
-    w = max(1, int(round(width * SCALE)))
-    draw.line(scaled, fill=color, width=w, joint="curve")
-    r = w / 2.0
-    for x, y in (scaled[0], scaled[-1]):
-        draw.ellipse((x - r, y - r, x + r, y + r), fill=color)
-
-
-def inked_polygon(
-    draw: ImageDraw.ImageDraw,
-    pts: Sequence[Point],
-    fill: Color,
-    outline: Color = INK,
-    width: float = 4.5,
-) -> None:
-    scaled = spts(pts)
-    draw.polygon(scaled, fill=fill)
-    if width > 0:
-        stroke_closed(draw, pts, width=width, color=outline)
-
-
-def inked_ellipse(
-    draw: ImageDraw.ImageDraw,
-    cx: float,
-    cy: float,
-    rx: float,
-    ry: float,
-    fill: Color | None,
-    outline: Color = INK,
-    width: float = 4.5,
-) -> None:
-    box = (sx(cx - rx), sx(cy - ry), sx(cx + rx), sx(cy + ry))
-    w = max(1, int(round(width * SCALE))) if width > 0 else 0
-    draw.ellipse(box, fill=fill, outline=outline if w else None, width=w)
-
-
-def draw_teardrop(
-    draw: ImageDraw.ImageDraw,
-    tip_x: float,
-    tip_y: float,
-    length: float,
-    radius: float,
-    fill: Color = DRIP_FILL,
-    outline: Color = INK,
-    width: float = 3.2,
-    angle_deg: float = 0.0,
-) -> None:
-    """Draw a glossy teardrop pointing upward at (tip_x, tip_y) hanging down."""
-    rad = math.radians(angle_deg)
-    cos_a, sin_a = math.cos(rad), math.sin(rad)
-
-    def rot(dx: float, dy: float) -> Point:
-        return (tip_x + dx * cos_a - dy * sin_a, tip_y + dx * sin_a + dy * cos_a)
-
-    # Local coordinates: tip at (0,0), bulbous bottom around (0, length - radius)
-    c_y = length - radius
-    pts: list[Point] = []
-    pts.extend(cubic_bezier(rot(0, 0), rot(radius * 0.25, c_y * 0.45), rot(radius, c_y - radius * 0.4), rot(radius, c_y), 14))
-    for i in range(1, 17):
-        ang = math.pi * (i / 16.0)
-        pts.append(rot(math.cos(ang) * radius, c_y + math.sin(ang) * radius))
-    pts.extend(cubic_bezier(rot(-radius, c_y), rot(-radius, c_y - radius * 0.4), rot(-radius * 0.25, c_y * 0.45), rot(0, 0), 14))
-
-    inked_polygon(draw, pts, fill=fill, outline=outline, width=width)
-    # Specular highlight
-    hx, hy = rot(-radius * 0.34, c_y + radius * 0.02)
-    inked_ellipse(draw, hx, hy, radius * 0.24, radius * 0.34, fill=DRIP_SHINE, width=0)
-
-
-def draw_sky_and_sun(img: Image.Image, draw: ImageDraw.ImageDraw) -> None:
-    # Smoothly stepped poster sky bands (calm coastal silkscreen look)
-    draw.rectangle((0, 0, W, sx(88)), fill=SKY_TOP)
-    draw.rectangle((0, sx(88), W, sx(162)), fill=SKY_UPPER)
-    draw.rectangle((0, sx(162), W, sx(226)), fill=SKY_MID)
-    draw.rectangle((0, sx(226), W, sx(282)), fill=SKY_LOWER)
-    draw.rectangle((0, sx(282), W, sx(336)), fill=SKY_LOW)
-
-    # Full-reach graphic sunbeams clipped cleanly above the ocean horizon (no blunt mid-sky cutoffs)
-    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    odraw = ImageDraw.Draw(overlay)
-    sun_cx, sun_cy = 124.0, 122.0
-    num_rays = 12
-    for i in range(num_rays):
-        a1 = math.radians(i * (360.0 / num_rays) - 7.5)
-        a2 = math.radians(i * (360.0 / num_rays) + 7.5)
-        r_len = 1350.0
-        p1 = (sun_cx, sun_cy)
-        p2 = (sun_cx + math.cos(a1) * r_len, sun_cy + math.sin(a1) * r_len)
-        p3 = (sun_cx + math.cos(a2) * r_len, sun_cy + math.sin(a2) * r_len)
-        odraw.polygon(spts([p1, p2, p3]), fill=SUN_RAY)
-    # Soft warm sun halo ring
-    odraw.ellipse(
-        (sx(sun_cx - 108), sx(sun_cy - 108), sx(sun_cx + 108), sx(sun_cy + 108)),
-        fill=SUN_HALO,
-    )
-    # Clip rays strictly to the sky region above y=330
-    odraw.rectangle((0, sx(330), W, H), fill=(0, 0, 0, 0))
-    img.alpha_composite(overlay)
-
-    # Blazing summer sun
-    inked_ellipse(draw, sun_cx, sun_cy, 76, 76, fill=SUN_OUTER, width=4.5)
-    inked_ellipse(draw, sun_cx, sun_cy, 62, 62, fill=SUN_INNER, width=0)
-    inked_ellipse(draw, sun_cx - 10, sun_cy - 10, 34, 34, fill=SUN_CORE, width=0)
-
-    # Graphic short heat-dash rays around sun perimeter
-    for i in range(12):
-        ang = math.radians(i * 30.0 + 15.0)
-        r0 = 88.0
-        r1 = 114.0 if i % 2 == 0 else 104.0
-        p0 = (sun_cx + math.cos(ang) * r0, sun_cy + math.sin(ang) * r0)
-        p1 = (sun_cx + math.cos(ang) * r1, sun_cy + math.sin(ang) * r1)
-        stroke_open(draw, [p0, p1], width=5.5, color=SUN_OUTER)
-
-    # Subtle wavy heat-shimmer lines rising cleanly beside the melting snowman's cap
-    for hx, hy in [(238, 246), (456, 242), (474, 214)]:
-        wave = quad_bezier((hx, hy), (hx + 9, hy - 14), (hx + 1, hy - 28))
-        wave2 = quad_bezier((hx + 1, hy - 28), (hx - 7, hy - 42), (hx + 3, hy - 54))
-        stroke_open(draw, wave + wave2[1:], width=3.2, color=HEAT_LINE)
-
-    # Clean unified storybook clouds (soft underside shading, zero stray lines)
-    def draw_cloud(cx: float, cy: float, scale: float) -> None:
-        pts = smooth_closed_curve(
-            [
-                (cx - 58 * scale, cy + 16 * scale),
-                (cx - 66 * scale, cy + 2 * scale),
-                (cx - 46 * scale, cy - 16 * scale),
-                (cx - 20 * scale, cy - 34 * scale),
-                (cx + 14 * scale, cy - 30 * scale),
-                (cx + 40 * scale, cy - 16 * scale),
-                (cx + 64 * scale, cy + 2 * scale),
-                (cx + 56 * scale, cy + 18 * scale),
-                (cx, cy + 20 * scale),
-            ],
-            14,
-        )
-        draw.polygon(spts(pts), fill=CLOUD_FILL)
-        shade_pts = smooth_closed_curve(
-            [
-                (cx - 52 * scale, cy + 16 * scale),
-                (cx - 32 * scale, cy + 8 * scale),
-                (cx + 8 * scale, cy + 10 * scale),
-                (cx + 48 * scale, cy + 6 * scale),
-                (cx + 54 * scale, cy + 16 * scale),
-                (cx, cy + 19 * scale),
-            ],
-            10,
-        )
-        draw.polygon(spts(shade_pts), fill=CLOUD_SHADOW)
-
-    draw_cloud(852, 108, 1.18)
-    draw_cloud(590, 134, 0.72)
-
-
-def draw_ocean_and_beach(draw: ImageDraw.ImageDraw) -> None:
-    # Deep coastal teal ocean
-    draw.rectangle((0, sx(330), W, sx(465)), fill=SEA_DEEP)
-    draw.rectangle((0, sx(372), W, sx(465)), fill=SEA_MID)
-    draw.rectangle((0, sx(416), W, sx(465)), fill=SEA_LIGHT)
-
-    # Crisp horizon line
-    stroke_open(draw, [(0, 330), (1024, 330)], width=3.5, color=INK)
-
-    # Minimal crisp wave glints
-    waves = [
-        (42, 356, 56),
-        (172, 372, 42),
-        (536, 366, 54),
-        (676, 392, 48),
-        (898, 366, 68),
-        (78, 408, 64),
-        (932, 410, 52),
-    ]
-    for wx, wy, wlen in waves:
-        stroke_open(draw, [(wx, wy), (wx + wlen, wy)], width=3.0, color=FOAM)
-
-    # Tiny distant sailboat in open ocean horizon between snowman and umbrella (zero overlap!)
-    bx, by = 506, 326
-    inked_polygon(draw, [(bx - 20, by), (bx + 20, by), (bx + 13, by + 9), (bx - 14, by + 9)], fill=CORAL, width=2.4)
-    inked_polygon(draw, [(bx, by - 2), (bx, by - 34), (bx + 18, by - 5)], fill=CREAM, width=2.4)
-    inked_polygon(draw, [(bx - 3, by - 3), (bx - 3, by - 26), (bx - 15, by - 6)], fill=CLOUD_SHADOW, width=2.4)
-
-    # Warm golden beach sand with gentle curved shoreline
-    shore_pts: list[Point] = [(0, 1024), (0, 464)]
-    for i in range(0, 33):
-        x = i * (1024.0 / 32.0)
-        y = 462.0 + math.sin(i * 0.48) * 7.5 + math.cos(i * 0.22) * 4.0
-        shore_pts.append((x, y))
-    shore_pts.append((1024, 1024))
-    draw.polygon(spts(shore_pts), fill=SAND_MAIN)
-
-    # White surf foam ribbon along shoreline
-    foam_top = shore_pts[1:-1]
-    foam_poly = list(foam_top) + [(x, y - 13) for x, y in reversed(foam_top)]
-    draw.polygon(spts(foam_poly), fill=FOAM)
-    stroke_open(draw, foam_top, width=3.0, color=SEA_MID)
-
-    # Warm sand contour bands for depth
-    dune1: list[Point] = [(0, 1024), (0, 620)]
-    for i in range(0, 21):
-        x = i * (1024.0 / 20.0)
-        y = 630.0 + math.sin(i * 0.35 + 1.0) * 18.0
-        dune1.append((x, y))
-    dune1.append((1024, 1024))
-    draw.polygon(spts(dune1), fill=SAND_WARM)
-
-    # Lighter foreground sand patch so puddle & crab pop
-    dune2: list[Point] = [(0, 1024), (0, 745)]
-    for i in range(0, 21):
-        x = i * (1024.0 / 20.0)
-        y = 755.0 + math.cos(i * 0.30) * 16.0
-        dune2.append((x, y))
-    dune2.append((1024, 1024))
-    draw.polygon(spts(dune2), fill=SAND_MAIN)
-
-    # Distant quiet beach umbrella on far-left shore (context without clutter)
-    ux, uy = 86, 488
-    stroke_open(draw, [(ux, uy), (ux + 8, uy - 58)], width=3.5, color=WOOD_DARK)
-    dome = [
-        (ux - 36, uy - 48),
-        (ux - 22, uy - 68),
-        (ux + 10, uy - 72),
-        (ux + 38, uy - 60),
-        (ux + 48, uy - 38),
-    ]
-    inked_polygon(draw, dome, fill=CORAL, width=3.0)
-    inked_polygon(draw, [(ux - 10, uy - 69), (ux + 10, uy - 72), (ux + 18, uy - 44), (ux - 8, uy - 46)], fill=CREAM, width=2.5)
-    # Tiny shadow under distant umbrella
-    inked_ellipse(draw, ux + 4, uy + 4, 34, 8, fill=SAND_SHADOW, width=0)
-
-    # Subtle sand speckles and pebbles
-    speckles = [
-        (68, 560, 4), (125, 610, 3), (48, 705, 5), (96, 785, 4),
-        (168, 958, 5), (275, 976, 4), (445, 968, 5), (605, 945, 4),
-        (680, 974, 5), (946, 948, 4), (968, 725, 4), (912, 540, 3),
-        (518, 520, 3), (205, 515, 3),
-    ]
-    for px, py, pr in speckles:
-        inked_ellipse(draw, px, py, pr * 1.3, pr * 0.75, fill=SAND_PEBBLE, width=0)
-
-    # Cute little coral starfish on bottom-left sand
-    stx, sty = 104, 922
-    star_pts: list[Point] = []
-    for i in range(10):
-        ang = math.radians(i * 36.0 - 18.0)
-        r = 28.0 if i % 2 == 0 else 12.0
-        star_pts.append((stx + math.cos(ang) * r, sty + math.sin(ang) * r * 0.72))
-    inked_ellipse(draw, stx + 3, sty + 6, 26, 14, fill=SAND_SHADOW, width=0)
-    inked_polygon(draw, star_pts, fill=CORAL, width=3.2)
-    inked_ellipse(draw, stx, sty, 5, 4, fill=CREAM, width=0)
-
-
-def draw_melt_puddle(draw: ImageDraw.ImageDraw) -> None:
-    """Draw a large, glossy, unmistakable melt puddle under the snowman."""
-    # Organic puddle contour around snowman base
-    ctrl = [
-        (150, 818),
-        (195, 766),
-        (295, 750),
-        (430, 756),
-        (536, 786),
-        (556, 838),
-        (500, 892),
-        (405, 910),
-        (285, 924),
-        (185, 902),
-        (134, 864),
-    ]
-    puddle_pts = smooth_closed_curve(ctrl, 16)
-
-    # Wet dark sand halo right outside the puddle
-    wet_ctrl = [(x + (x - 345) * 0.08, y + (y - 835) * 0.14 + 4) for x, y in ctrl]
-    wet_pts = smooth_closed_curve(wet_ctrl, 16)
-    draw.polygon(spts(wet_pts), fill=SAND_WET)
-
-    # Main cyan water puddle
-    inked_polygon(draw, puddle_pts, fill=PUDDLE_BASE, outline=INK, width=4.0)
-
-    # Lighter inner water highlight zone
-    inner_ctrl = [(345 + (x - 345) * 0.80, 832 + (y - 835) * 0.76) for x, y in ctrl]
-    inner_pts = smooth_closed_curve(inner_ctrl, 14)
-    draw.polygon(spts(inner_pts), fill=PUDDLE_MID)
-
-    # Subtle shimmering water-reflection ripples in the front puddle water
-    inked_ellipse(draw, 344, 868, 96, 22, fill=PUDDLE_REFLECT_SNOW, width=0)
-    stroke_open(draw, [(302, 868), (386, 868)], width=4.5, color=PUDDLE_MID)
-    stroke_open(draw, [(320, 878), (370, 878)], width=3.8, color=PUDDLE_SHINE)
-
-    # Crisp specular sheen ribbons on water surface
-    stroke_open(draw, quad_bezier((174, 852), (226, 882), (298, 892)), width=6.0, color=PUDDLE_SHINE)
-    stroke_open(draw, quad_bezier((384, 890), (452, 882), (504, 854)), width=5.5, color=PUDDLE_SHINE)
-    inked_ellipse(draw, 220, 834, 18, 6, fill=PUDDLE_SHINE, width=0)
-    inked_ellipse(draw, 476, 822, 16, 5, fill=PUDDLE_SHINE, width=0)
-
-    # Secondary small drip puddle below outstretched arm/cone side (clear of cart wheel!)
-    sub_ctrl = [(544, 880), (578, 874), (602, 890), (586, 910), (548, 908), (532, 894)]
-    sub_wet = [(567 + (x - 567) * 1.15, 892 + (y - 892) * 1.2 + 3) for x, y in sub_ctrl]
-    draw.polygon(spts(smooth_closed_curve(sub_wet, 10)), fill=SAND_WET)
-    inked_polygon(draw, smooth_closed_curve(sub_ctrl, 10), fill=PUDDLE_BASE, width=3.5)
-    inked_ellipse(draw, 566, 888, 13, 4.5, fill=PUDDLE_SHINE, width=0)
-
-    # Fallen coal button sitting inside the front-left melt puddle with double ripple rings!
-    bx, by = 224, 876
-    inked_ellipse(draw, bx, by + 2, 34, 13, fill=None, outline=PUDDLE_SHINE, width=2.4)
-    inked_ellipse(draw, bx, by + 2, 22, 8.5, fill=PUDDLE_MID, outline=PUDDLE_SHINE, width=2.4)
-    inked_ellipse(draw, bx, by, 13, 10, fill=COAL, outline=INK, width=3.2)
-    inked_ellipse(draw, bx - 4, by - 3, 4, 2.5, fill=COAL_HI, width=0)
-
-
-def draw_ice_cream_cart(draw: ImageDraw.ImageDraw) -> None:
-    """Draw the vintage beach ice-cream cart on the right with shading umbrella."""
-    # Cart shifted slightly higher & right so crab customer has crisp breathing room below!
-    dx, dy = 14.0, -34.0
-
-    # Ground cast shadow beneath cart & umbrella shade zone (snow stays exposed in bright sun!)
-    inked_ellipse(draw, 766 + dx, 824 + dy, 184, 34, fill=SAND_SHADOW, width=0)
-
-    # Umbrella pole rising from cart center-back (tilted right so it shades the cart, NOT the snowman)
-    pole_bot = (756 + dx, 558 + dy)
-    pole_top = (776 + dx, 226 + dy * 0.5)
-    stroke_open(draw, [pole_bot, pole_top], width=13.0, color=INK)
-    stroke_open(draw, [pole_bot, pole_top], width=7.0, color=WOOD)
-
-    # Striped scalloped beach umbrella canopy above the cart
-    rim_pts = [
-        (578 + dx, 294),
-        (654 + dx, 284),
-        (734 + dx, 278),
-        (814 + dx, 280),
-        (892 + dx, 288),
-        (962 + dx, 304),
-    ]
-    apex = (774 + dx, 168)
-
-    # Underside shadow dome of umbrella
-    under_poly = [rim_pts[0], (668 + dx, 306), (776 + dx, 308), (882 + dx, 310), rim_pts[-1], (868 + dx, 276), (676 + dx, 272)]
-    inked_polygon(draw, under_poly, fill=CORAL_DARK, width=4.0)
-
-    # Each striped gore
-    for i in range(5):
-        p_left = rim_pts[i]
-        p_right = rim_pts[i + 1]
-        mid_l = ((apex[0] + p_left[0]) * 0.5 - (3 - i) * 12, (apex[1] + p_left[1]) * 0.5 - 24)
-        mid_r = ((apex[0] + p_right[0]) * 0.5 - (2 - i) * 12, (apex[1] + p_right[1]) * 0.5 - 24)
-        left_edge = quad_bezier(apex, mid_l, p_left, 14)
-        right_edge = list(reversed(quad_bezier(apex, mid_r, p_right, 14)))
-        scallop_mid = ((p_left[0] + p_right[0]) * 0.5, (p_left[1] + p_right[1]) * 0.5 + 14)
-        bottom_edge = quad_bezier(p_left, scallop_mid, p_right, 12)
-        gore_poly = left_edge + bottom_edge[1:] + right_edge[1:]
-        fill = CORAL if i % 2 == 0 else CREAM
-        inked_polygon(draw, gore_poly, fill=fill, width=4.2)
-
-    # Wooden finial knob on top of umbrella
-    inked_ellipse(draw, apex[0], apex[1] - 6, 12, 11, fill=WOOD, width=4.0)
-
-    def draw_wheel(cx: float, cy: float, r: float) -> None:
-        inked_ellipse(draw, cx, cy, r, r, fill=INK, width=0)
-        inked_ellipse(draw, cx, cy, r - 6, r - 6, fill=CORAL, width=3.5)
-        inked_ellipse(draw, cx, cy, r - 14, r - 14, fill=CREAM, width=3.5)
-        for k in range(8):
-            ang = math.radians(k * 45.0 + 12.0)
-            p1 = (cx + math.cos(ang) * 10, cy + math.sin(ang) * 10)
-            p2 = (cx + math.cos(ang) * (r - 15), cy + math.sin(ang) * (r - 15))
-            stroke_open(draw, [p1, p2], width=3.8, color=WOOD_DARK)
-        inked_ellipse(draw, cx, cy, 11, 11, fill=WOOD, width=3.5)
-
-    # Push handle on left side of cart (cleanly spaced from snowman's drip!)
-    stroke_open(draw, [(594 + dx, 580 + dy), (558 + dx, 568 + dy), (548 + dx, 594 + dy)], width=11.0, color=INK)
-    stroke_open(draw, [(594 + dx, 580 + dy), (558 + dx, 568 + dy), (548 + dx, 594 + dy)], width=5.5, color=WOOD)
-    inked_ellipse(draw, 548 + dx, 594 + dy, 9, 9, fill=CORAL, width=3.2)
-
-    # Cart freezer cabinet body
-    side_box = [(588 + dx, 558 + dy), (626 + dx, 568 + dy), (626 + dx, 766 + dy), (588 + dx, 748 + dy)]
-    inked_polygon(draw, side_box, fill=CART_SHADE, width=4.5)
-
-    front_box = [(626 + dx, 568 + dy), (924 + dx, 568 + dy), (918 + dx, 766 + dy), (626 + dx, 766 + dy)]
-    inked_polygon(draw, front_box, fill=CART_BODY, width=4.5)
-
-    # Decorative coral waist stripe across cart body
-    stripe_front = [(626 + dx, 606 + dy), (922 + dx, 606 + dy), (921 + dx, 634 + dy), (626 + dx, 634 + dy)]
-    inked_polygon(draw, stripe_front, fill=CORAL, width=3.5)
-    stripe_side = [(588 + dx, 594 + dy), (626 + dx, 606 + dy), (626 + dx, 634 + dy), (588 + dx, 620 + dy)]
-    inked_polygon(draw, stripe_side, fill=CORAL_DARK, width=3.5)
-
-    # Lower wood trim bar
-    trim_front = [(622 + dx, 746 + dy), (922 + dx, 746 + dy), (920 + dx, 770 + dy), (622 + dx, 770 + dy)]
-    inked_polygon(draw, trim_front, fill=WOOD, width=4.0)
-
-    # Stainless steel freezer lid top counter
-    lid_top = [(580 + dx, 542 + dy), (916 + dx, 542 + dy), (932 + dx, 568 + dy), (620 + dx, 568 + dy)]
-    inked_polygon(draw, lid_top, fill=CART_METAL_HI, width=4.5)
-    lid_lip = [(620 + dx, 568 + dy), (932 + dx, 568 + dy), (932 + dx, 580 + dy), (620 + dx, 580 + dy)]
-    inked_polygon(draw, lid_lip, fill=CART_METAL, width=4.0)
-
-    # Two circular freezer tub lids + small brass service bell on top counter
-    for lx in (682 + dx, 838 + dx):
-        inked_ellipse(draw, lx, 554 + dy, 34, 8, fill=CART_METAL, width=3.0)
-        inked_ellipse(draw, lx, 549 + dy, 10, 4, fill=INK, width=0)
-    # Tiny shiny brass counter bell on right corner
-    bell_x, bell_y = 898 + dx, 548 + dy
-    inked_ellipse(draw, bell_x, bell_y, 14, 11, fill=COIN_GOLD, width=3.0)
-    draw.rectangle((sx(bell_x - 16), sx(bell_y + 1), sx(bell_x + 16), sx(bell_y + 7)), fill=WOOD_DARK)
-    stroke_open(draw, [(bell_x - 16, bell_y + 2), (bell_x + 16, bell_y + 2)], width=3.0, color=INK)
-    inked_ellipse(draw, bell_x, bell_y - 12, 4, 3, fill=COIN_GOLD, width=2.2)
-
-    # Crisp cream-and-coral ice-cream cone emblem on front panel (FIXED: fill=None for outer ring, ZERO TEXT!)
-    em_cx, em_cy = 774 + dx, 690 + dy
-    inked_ellipse(draw, em_cx, em_cy, 46, 46, fill=CREAM, outline=INK, width=4.0)
-    inked_ellipse(draw, em_cx, em_cy, 39, 39, fill=CREAM, outline=CORAL, width=4.8)
-    # Mini cone inside medallion
-    inked_polygon(draw, [(em_cx - 13, em_cy - 1), (em_cx + 13, em_cy - 1), (em_cx, em_cy + 28)], fill=CONE_WAFFLE, width=2.8)
-    inked_ellipse(draw, em_cx - 7, em_cy - 8, 11, 10, fill=SCOOP_PINK, width=2.5)
-    inked_ellipse(draw, em_cx + 7, em_cy - 8, 11, 10, fill=SCOOP_VANILLA, width=2.5)
-    inked_ellipse(draw, em_cx, em_cy - 18, 11, 10, fill=SCOOP_PINK, width=2.5)
-    inked_ellipse(draw, em_cx, em_cy - 28, 4.2, 4.2, fill=CHERRY, width=2.0)
-
-    # Front wheels (grounded cleanly above the foreground crab!)
-    draw_wheel(664 + dx, 782 + dy, 50)
-    draw_wheel(860 + dx, 780 + dy, 48)
-
-
-def draw_snowman_vendor(draw: ImageDraw.ImageDraw) -> None:
-    """Draw the melting snowman hero: plump slumped snowballs, fused ooze drips, apron, blank badge, brave grin."""
-    # --- 1. BOTTOM SNOWBALL (plump, heavily slumped & oozing into the puddle!) ---
-    bot_ctrl = [
-        (206, 706),
-        (242, 628),
-        (344, 616),
-        (448, 634),
-        (486, 714),
-        (518, 790),
-        (482, 838),
-        (430, 822),
-        (396, 850),
-        (346, 834),
-        (294, 854),
-        (246, 832),
-        (194, 838),
-        (170, 788),
-    ]
-    bot_pts = smooth_closed_curve(bot_ctrl, 16)
-    draw.polygon(spts(bot_pts), fill=SNOW_MAIN)
-
-    # Glacier-blue cel-shaded shadow along right/bottom curve
-    bot_shade = [
-        (402, 630),
-        (452, 646),
-        (488, 720),
-        (514, 790),
-        (480, 836),
-        (430, 822),
-        (396, 848),
-        (348, 832),
-        (376, 782),
-        (416, 714),
-    ]
-    draw.polygon(spts(smooth_closed_curve(bot_shade, 12)), fill=SNOW_SHADOW)
-    # Soft wet-slush rim along bottom edge meeting puddle
-    stroke_open(draw, [(186, 822), (246, 834), (294, 850), (346, 834), (396, 846), (480, 832)], width=11.0, color=SNOW_DEEP)
-    stroke_closed(draw, bot_pts, width=5.2, color=INK)
-
-    # --- 2. MIDDLE SNOWBALL (plump rounded pear-belly, clearly pinched at neck!) ---
-    mid_ctrl = [
-        (222, 542),
-        (244, 456),
-        (292, 424),
-        (344, 418),
-        (398, 426),
-        (448, 460),
-        (472, 546),
-        (458, 628),
-        (404, 666),
-        (342, 664),
-        (274, 666),
-        (224, 622),
-    ]
-    mid_pts = smooth_closed_curve(mid_ctrl, 16)
-    draw.polygon(spts(mid_pts), fill=SNOW_MAIN)
-
-    # Cel-shaded shadow on right flank of middle snowball
-    mid_shade = [
-        (388, 428),
-        (444, 462),
-        (468, 546),
-        (454, 624),
-        (398, 662),
-        (364, 650),
-        (402, 588),
-        (410, 502),
-    ]
-    draw.polygon(spts(smooth_closed_curve(mid_shade, 12)), fill=SNOW_SHADOW)
-    stroke_closed(draw, mid_pts, width=5.2, color=INK)
-
-    # --- 3. COAL BUTTONS (one steady, one visibly SLID DOWN with a wet trail!) ---
-    inked_ellipse(draw, 352, 476, 12.5, 12.5, fill=COAL, width=3.5)
-    inked_ellipse(draw, 348, 472, 3.8, 3.2, fill=COAL_HI, width=0)
-
-    # Slid-down second button with glistening melt-slide groove above it
-    stroke_open(draw, quad_bezier((356, 514), (380, 540), (398, 574)), width=8.5, color=DRIP_FILL)
-    stroke_open(draw, quad_bezier((356, 514), (378, 540), (394, 570)), width=3.0, color=DRIP_SHINE)
-    inked_ellipse(draw, 400, 578, 12.5, 11.5, fill=COAL, width=3.5)
-    inked_ellipse(draw, 396, 574, 3.8, 3.0, fill=COAL_HI, width=0)
-
-    # --- 4. OVERSIZED FIRST-DAY VENDOR WAIST APRON (with water-soaked bottom hem!) ---
-    tie_left = quad_bezier((226, 616), (178, 650), (164, 718))
-    stroke_open(draw, tie_left, width=14.0, color=INK)
-    stroke_open(draw, tie_left, width=7.5, color=CREAM)
-
-    tie_right = quad_bezier((462, 614), (496, 654), (504, 706))
-    stroke_open(draw, tie_right, width=14.0, color=INK)
-    stroke_open(draw, tie_right, width=7.5, color=CREAM)
-
-    apron_poly = [
-        (224, 612),
-        (344, 626),
-        (464, 610),
-        (492, 756),
-        (348, 776),
-        (206, 756),
-    ]
-    inked_polygon(draw, apron_poly, fill=CORAL, width=4.8)
-
-    # Vertical cream candy-stripes on apron
-    for x_top, x_bot in [(262, 250), (314, 312), (374, 378), (428, 440)]:
-        stripe = [(x_top - 10, 620), (x_top + 10, 620), (x_bot + 13, 766), (x_bot - 13, 766)]
-        draw.polygon(spts(stripe), fill=CREAM)
-
-    # Wet darkened melt-water soak along bottom hem of apron (storytelling craft detail!)
-    wet_hem_coral = [(209, 738), (275, 744), (348, 748), (426, 744), (489, 738), (492, 756), (348, 776), (206, 756)]
-    draw.polygon(spts(wet_hem_coral), fill=CORAL_WET)
-    for x_bot in (250, 312, 378, 440):
-        wet_stripe = [(x_bot - 13, 744), (x_bot + 13, 744), (x_bot + 13, 768), (x_bot - 13, 768)]
-        draw.polygon(spts(wet_stripe), fill=CREAM_WET)
-
-    stroke_closed(draw, apron_poly, width=4.8, color=INK)
-
-    # Oversized front apron pocket
-    pocket = [(284, 672), (408, 672), (404, 738), (288, 738)]
-    inked_polygon(draw, pocket, fill=CORAL_DARK, width=4.2)
-    inked_polygon(draw, [(284, 672), (408, 672), (408, 688), (284, 688)], fill=CREAM, width=3.5)
-
-    # Apron waistband
-    band = [(220, 598), (344, 612), (468, 596), (466, 624), (344, 638), (222, 624)]
-    inked_polygon(draw, band, fill=CREAM, width=4.5)
-
-    # Fused snow-melt drips oozing over the top edge of the apron waistband!
-    draw_teardrop(draw, 266, 608, 48, 11.5, fill=SNOW_MAIN, width=3.5)
-    draw_teardrop(draw, 424, 604, 58, 13.0, fill=SNOW_SHADOW, width=3.5)
-    draw_teardrop(draw, 336, 624, 34, 8.5, fill=DRIP_FILL, width=3.0)
-
-    # --- 5. OVERSIZED BLANK NAME-BADGE (first-day energy, ZERO TEXT!) ---
-    badge_cx, badge_cy = 278.0, 528.0
-    ang = math.radians(-12.0)
+            pts.append((x, y))
+    return pts
+
+
+def ellipse_pts(cx, cy, rx, ry, angle_deg=0.0, steps=48):
+    ang = math.radians(angle_deg)
+    ca, sa = math.cos(ang), math.sin(ang)
+    pts = []
+    for i in range(steps):
+        th = (2.0 * math.pi * i) / steps
+        lx = rx * math.cos(th)
+        ly = ry * math.sin(th)
+        pts.append((cx + lx * ca - ly * sa, cy + lx * sa + ly * ca))
+    return pts
+
+
+def arc_pts(cx, cy, rx, ry, deg0, deg1, steps=24):
+    pts = []
+    for i in range(steps + 1):
+        a = math.radians(deg0 + (deg1 - deg0) * (i / steps))
+        pts.append((cx + rx * math.cos(a), cy + ry * math.sin(a)))
+    return pts
+
+
+def rounded_rect_pts(x0, y0, x1, y1, r, steps=8):
+    r = min(r, abs(x1 - x0) * 0.5, abs(y1 - y0) * 0.5)
+    pts = []
+    pts.extend(arc_pts(x1 - r, y0 + r, r, r, -90, 0, steps))
+    pts.extend(arc_pts(x1 - r, y1 - r, r, r, 0, 90, steps))
+    pts.extend(arc_pts(x0 + r, y1 - r, r, r, 90, 180, steps))
+    pts.extend(arc_pts(x0 + r, y0 + r, r, r, 180, 270, steps))
+    return pts
+
+
+def teardrop_pts(tip_x, tip_y, length, width, angle_deg=0.0):
+    """Organic hanging melt droplet pointing from tip_x,tip_y downward (angle_deg rotates)."""
+    ang = math.radians(angle_deg)
     ca, sa = math.cos(ang), math.sin(ang)
 
-    def bpt(dx: float, dy: float) -> Point:
-        return (badge_cx + dx * ca - dy * sa, badge_cy + dx * sa + dy * ca)
+    def xform(lx, ly):
+        return (tip_x + lx * ca - ly * sa, tip_y + lx * sa + ly * ca)
 
-    bw, bh = 38.0, 26.0
-    badge_sh = [bpt(-bw + 3, -bh + 4), bpt(bw + 3, -bh + 4), bpt(bw + 3, bh + 4), bpt(-bw + 3, bh + 4)]
-    draw.polygon(spts(badge_sh), fill=SNOW_DEEP)
-    badge_rect = [bpt(-bw, -bh), bpt(bw, -bh), bpt(bw, bh), bpt(-bw, bh)]
-    inked_polygon(draw, badge_rect, fill=CREAM, width=3.8)
-    badge_head = [bpt(-bw, -bh), bpt(bw, -bh), bpt(bw, -bh + 15), bpt(-bw, -bh + 15)]
-    inked_polygon(draw, badge_head, fill=BADGE_TEAL, width=3.4)
-    px, py = bpt(0, -bh + 7.5)
-    inked_ellipse(draw, px, py, 3.2, 3.2, fill=CREAM, width=0)
-    # Glossy drop sliding off bottom corner of name badge
-    dx_b, dy_b = bpt(bw - 10, bh - 2)
-    draw_teardrop(draw, dx_b, dy_b, 26, 6.5, fill=DRIP_FILL, width=2.8)
+    local = [
+        (0.0, 0.0),
+        (width * 0.25, length * 0.38),
+        (width * 0.52, length * 0.72),
+        (width * 0.34, length * 0.96),
+        (0.0, length),
+        (-width * 0.34, length * 0.96),
+        (-width * 0.52, length * 0.72),
+        (-width * 0.25, length * 0.38),
+    ]
+    pts = catmull_rom_closed(local, steps=6)
+    return [xform(x, y) for x, y in pts]
 
-    # --- 6. LEFT STICK ARM (Clear, charismatic cartoon THUMBS-UP!) ---
-    arm_l = [(238, 498), (176, 474), (144, 424)]
-    stroke_open(draw, arm_l, width=18.0, color=INK)
-    stroke_open(draw, arm_l, width=10.5, color=TWIG)
-    stroke_open(draw, [(234, 493), (178, 470), (148, 424)], width=3.0, color=TWIG_LIGHT)
 
-    # Sculpted wooden fist + clear curved thumb silhouette
-    # Palm base
-    inked_ellipse(draw, 142, 424, 17, 20, fill=TWIG, width=4.2)
-    # Upright curved thumb angled slightly up-left for instant thumbs-up silhouette!
-    thumb_pts = smooth_closed_curve(
-        [
-            (132, 412),
-            (126, 378),
-            (134, 360),
-            (148, 362),
-            (152, 384),
-            (150, 412),
-        ],
-        10,
+# --- Scene Layer Drawing ---
+
+def draw_background(c):
+    # Warm sunlit cream sky with subtle horizontal poster band
+    c.fill_rect(0, 0, 1024, 412, CREAM_SKY)
+    c.fill_rect(0, 315, 1024, 412, SKY_GLOW)
+
+    # Soft halftone warmth radiating subtly around upper right sky
+    sun_halo = ellipse_pts(846, 146, 210, 185, 0, 48)
+    c.halftone_in_poly(sun_halo, SKY_GLOW, spacing=18.0, dot_r=3.2)
+
+    # Two minimal, quiet cream clouds far-left & mid-left (never competing with sun)
+    cloud1 = catmull_rom_closed([
+        (26, 148), (50, 114), (90, 108), (122, 92), (168, 100),
+        (198, 122), (212, 148), (162, 156), (82, 156),
+    ], steps=8)
+    c.fill_polygon(cloud1, CLOUD_WHITE)
+    c.stroke_polyline(cloud1, 4.0, NAVY, closed=True)
+
+    cloud2 = catmull_rom_closed([
+        (456, 114), (482, 90), (528, 88), (558, 102),
+        (578, 120), (525, 126), (470, 124),
+    ], steps=7)
+    c.fill_polygon(cloud2, CLOUD_WHITE)
+    c.stroke_polyline(cloud2, 3.6, NAVY, closed=True)
+
+    # Big blazing yellow sun (top-right) with clean clearance from border & umbrella
+    sx, sy, sr = 846, 146, 76
+    for i in range(12):
+        ang = math.radians(i * 30 + 15)
+        inner = sr + 14
+        outer = sr + (40 if i % 2 == 0 else 26)
+        x0 = sx + math.cos(ang) * inner
+        y0 = sy + math.sin(ang) * inner
+        x1 = sx + math.cos(ang) * outer
+        y1 = sy + math.sin(ang) * outer
+        c.fill_capsule(x0, y0, x1, y1, 8.8, NAVY)
+        c.fill_capsule(x0, y0, x1, y1, 4.8, SUN_YELLOW if i % 2 == 0 else SUN_WARM)
+
+    c.fill_and_stroke_circle(sx, sy, sr, SUN_YELLOW, NAVY, 6.5)
+    c.fill_circle(sx - 9, sy - 9, sr * 0.62, SUN_CORE)
+
+    # Turquoise sea band across middle
+    c.fill_rect(0, 408, 1024, 595, SEA_TURQ)
+    # Deeper ocean ribbon near horizon with halftone transition
+    c.fill_rect(0, 408, 1024, 466, SEA_DEEP)
+    sea_band_poly = [(0, 462), (1024, 462), (1024, 504), (0, 504)]
+    c.halftone_in_poly(sea_band_poly, SEA_DEEP, spacing=13.0, dot_r=2.5)
+    # Crisp navy horizon line
+    c.fill_rect(0, 405, 1024, 412, NAVY)
+
+    # Stylized wave scallops in mid-sea
+    for row_y, phase, amp in [(492, 20, 9), (534, 65, 11)]:
+        for wx in range(-40 + phase, 1060, 125):
+            pts = quad_bezier((wx, row_y), (wx + 38, row_y - amp), (wx + 76, row_y), 12)
+            c.stroke_polyline(pts, 4.5, SEA_FOAM, closed=False)
+
+    # Warm sand bottom third with gentle curved shoreline
+    shore_top = [
+        (0, 588), (130, 578), (285, 590), (450, 576),
+        (615, 588), (780, 574), (920, 586), (1024, 578),
+    ]
+    # Wet-sand shadow border along shore
+    wet_poly = shore_top + [(1024, 622), (0, 622)]
+    c.fill_polygon(wet_poly, SAND_WARM)
+
+    # White scalloped shore foam hugging the waterline
+    foam_pts = [(0, 560)]
+    x = 0
+    step = 64
+    while x < 1024:
+        mid_y = 582 + 7 * math.sin(x * 0.014)
+        foam_pts.extend(quad_bezier((x, mid_y - 6), (x + step * 0.5, mid_y + 15), (x + step, mid_y - 6), 8))
+        x += step
+    foam_pts.extend([(1024, 560)])
+    # Draw sand first, then shore foam scalloped on top!
+    sand_poly = [(0, 584)]
+    for x_s in range(0, 1025, 64):
+        sand_poly.append((x_s, 582 + 7 * math.sin(x_s * 0.014)))
+    sand_poly.extend([(1024, 1024), (0, 1024)])
+    c.fill_polygon(sand_poly, SAND_LIGHT)
+
+    # Gentle warm dune contour in lower sand
+    dune_poly = [
+        (0, 895), (220, 875), (480, 905), (760, 882), (1024, 900),
+        (1024, 1024), (0, 1024),
+    ]
+    c.fill_polygon(dune_poly, SAND_WARM)
+    c.halftone_in_poly(
+        [(0, 875), (1024, 875), (1024, 935), (0, 935)],
+        SAND_SHADOW,
+        spacing=18.0,
+        dot_r=2.1,
     )
-    inked_polygon(draw, thumb_pts, fill=TWIG, width=4.2)
-    stroke_open(draw, [(136, 396), (138, 372)], width=2.8, color=TWIG_LIGHT)
-    # Three neatly curled fingers on the viewer-right side of the fist
-    for ky, rx in [(408, 12.5), (422, 13.0), (435, 11.5)]:
-        inked_ellipse(draw, 154, ky, rx, 7.0, fill=TWIG_LIGHT, width=3.6)
 
-    # Melt drips hanging off elbow & fist
-    draw_teardrop(draw, 178, 484, 46, 10.5, fill=DRIP_FILL, width=3.2)
-    draw_teardrop(draw, 130, 446, 30, 7.5, fill=DRIP_FILL, width=2.8)
+    # Shoreline white foam scallops with crisp navy under-stroke
+    foam_strip = []
+    x = -10
+    while x <= 1040:
+        wy = 576 + 6 * math.sin(x * 0.013)
+        foam_strip.extend(quad_bezier((x, wy), (x + 34, wy + 17), (x + 68, wy), 8))
+        x += 68
+    foam_poly = [(0, 565)] + foam_strip + [(1024, 565)]
+    c.fill_polygon(foam_poly, SEA_FOAM)
+    c.stroke_polyline(foam_strip, 4.5, NAVY, closed=False)
 
-    # --- 7. RIGHT STICK ARM HOLDING OUT ICE-CREAM CONE ---
-    arm_r = [(452, 498), (512, 494), (566, 458)]
-    stroke_open(draw, arm_r, width=18.0, color=INK)
-    stroke_open(draw, arm_r, width=10.5, color=TWIG)
-    stroke_open(draw, [(552, 464), (578, 470)], width=11.0, color=INK)
-    stroke_open(draw, [(552, 464), (578, 470)], width=5.5, color=TWIG)
-    stroke_open(draw, [(554, 460), (574, 446)], width=11.0, color=INK)
-    stroke_open(draw, [(554, 460), (574, 446)], width=5.5, color=TWIG)
-    # Melt drop dripping cleanly from stick wrist (clear of cart handle!)
-    draw_teardrop(draw, 504, 504, 44, 10.0, fill=DRIP_FILL, width=3.2)
-    draw_teardrop(draw, 506, 588, 22, 6.0, fill=DRIP_FILL, width=2.6)
+    # Small beach details: starfish bottom-left, tiny scallop shell bottom-right, sand pebbles
+    draw_starfish(c, 104, 946, 32, -16)
+    draw_shell(c, 916, 944, 24, 14)
+    for px, py, pr in [
+        (178, 976, 4.5), (212, 954, 3.5), (465, 962, 4.0),
+        (692, 956, 4.5), (842, 970, 3.8), (76, 868, 3.5),
+    ]:
+        c.fill_circle(px, py, pr, SAND_SHADOW)
 
-    # Crisp, proud two-scoop waffle cone held out to the customer!
-    draw_ice_cream_cone(draw, 586, 452)
 
-    # --- 8. MELTING HEAD (Rounder, adorable slumped snowball with fused melting chin lobes!) ---
+def draw_starfish(c, cx, cy, r, rot_deg):
+    pts = []
+    for i in range(10):
+        ang = math.radians(rot_deg + i * 36 - 90)
+        rad = r if i % 2 == 0 else r * 0.44
+        pts.append((cx + math.cos(ang) * rad, cy + math.sin(ang) * rad))
+    smooth = catmull_rom_closed(pts, steps=5)
+    c.fill_and_stroke_poly(smooth, CORAL_LIGHT, NAVY, 4.5)
+    c.fill_circle(cx, cy, 3.2, CREAM_SKY)
+
+
+def draw_shell(c, cx, cy, r, rot_deg):
+    ang = math.radians(rot_deg)
+    ca, sa = math.cos(ang), math.sin(ang)
+
+    def xf(lx, ly):
+        return (cx + lx * ca - ly * sa, cy + lx * sa + ly * ca)
+
+    local = [(0, r * 0.55)]
+    for i in range(7):
+        t = -1.0 + 2.0 * (i / 6.0)
+        th = t * 1.15 - math.pi * 0.5
+        bump = 1.0 + (0.08 if i % 2 == 0 else -0.05)
+        local.append((math.cos(th) * r * bump, math.sin(th) * r * bump))
+    pts = [xf(x, y) for x, y in local]
+    c.fill_and_stroke_poly(pts, CREAM_CART, NAVY, 4.0)
+    for frac in (-0.45, 0.0, 0.45):
+        p0 = xf(0, r * 0.45)
+        p1 = xf(frac * r * 0.85, -r * 0.55)
+        c.fill_capsule(p0[0], p0[1], p1[0], p1[1], 1.5, NAVY)
+
+
+def draw_ice_cream_cart(c):
+    """Draw the vintage beach ice-cream pushcart on the right side."""
+    # Grounded shadow on sand beneath cart & wheels
+    c.fill_ellipse(748, 822, 185, 28, SAND_SHADOW)
+
+    # Umbrella pole running from cart into canopy (slightly jaunty tilt)
+    pole_bot = (754, 575)
+    pole_top = (764, 290)
+    c.fill_capsule(pole_bot[0], pole_bot[1], pole_top[0], pole_top[1], 9.5, NAVY)
+    c.fill_capsule(pole_bot[0], pole_bot[1], pole_top[0], pole_top[1], 5.0, CREAM_CART)
+
+    # Big coral-and-cream striped scalloped beach umbrella (behind & above cart)
+    draw_umbrella(c, cx=760, top_y=294, base_y=414, half_w=196)
+
+    # Push handle extending off right side of cart
+    handle_pts = [
+        (896, 588), (944, 572), (964, 548),
+    ]
+    c.stroke_polyline(handle_pts, 16.0, NAVY, closed=False)
+    c.stroke_polyline(handle_pts, 8.5, METAL, closed=False)
+    c.fill_and_stroke_circle(964, 548, 12.0, CORAL, NAVY, 5.0)
+
+    # Open lid / sneeze guard hinged at back-left of cart top
+    lid_pts = [(610, 558), (596, 496), (694, 486), (704, 552)]
+    c.fill_and_stroke_poly(lid_pts, METAL, NAVY, 5.5)
+    c.fill_polygon([(618, 548), (606, 504), (684, 496), (692, 546)], SNOW_MID)
+
+    # Three colorful ice-cream scoop tubs visible on top of cart!
+    tubs = [
+        (652, 552, CORAL, CORAL_DARK, CORAL_LIGHT),     # Strawberry
+        (744, 552, MINT, MINT_DARK, SEA_FOAM),          # Pistachio mint
+        (836, 552, SUN_YELLOW, SUN_WARM, SUN_CORE),     # Lemon / Vanilla
+    ]
+    for tx, ty, col, dark, hi in tubs:
+        # Mound of ice cream peeking above rim
+        mound = catmull_rom_closed([
+            (tx - 38, ty), (tx - 34, ty - 28), (tx - 14, ty - 42),
+            (tx + 12, ty - 44), (tx + 34, ty - 26), (tx + 38, ty),
+        ], steps=6)
+        c.fill_and_stroke_poly(mound, col, NAVY, 5.5)
+        # Inner scoop swirl highlight
+        c.fill_ellipse(tx - 10, ty - 24, 12, 7, hi)
+        # Silver tub rim lip
+        rim = rounded_rect_pts(tx - 42, ty - 6, tx + 42, ty + 10, 4, 5)
+        c.fill_and_stroke_poly(rim, METAL, NAVY, 4.5)
+
+    # Little scoop handle poking out of the middle tub
+    c.fill_capsule(756, 514, 782, 476, 6.5, NAVY)
+    c.fill_capsule(756, 514, 782, 476, 3.2, METAL)
+
+    # Main vintage cart box
+    bx0, by0, bx1, by1 = 594, 556, 902, 756
+    cart_body = rounded_rect_pts(bx0, by0, bx1, by1, 18, 8)
+    c.fill_polygon(cart_body, CREAM_CART)
+
+    # Top coral awning-trim stripe and bottom turquoise stripe (clipped inside cart)
+    c.fill_rect(bx0 + 3, by0 + 3, bx1 - 3, by0 + 38, CORAL)
+    c.fill_rect(bx0 + 3, by1 - 34, bx1 - 3, by1 - 3, SEA_TURQ)
+    # Right-side cart shadow with halftone texture
+    shade_poly = [(bx1 - 58, by0 + 38), (bx1 - 3, by0 + 38), (bx1 - 3, by1 - 34), (bx1 - 58, by1 - 34)]
+    c.fill_polygon(shade_poly, CART_SHADE)
+    c.halftone_in_poly(shade_poly, SAND_SHADOW, spacing=11.0, dot_r=2.0)
+
+    # Horizontal divider lines & outer bold cart outline
+    c.fill_rect(bx0, by0 + 36, bx1, by0 + 42, NAVY)
+    c.fill_rect(bx0, by1 - 37, bx1, by1 - 31, NAVY)
+    c.stroke_polyline(cart_body, 6.5, NAVY, closed=True)
+
+    # Cart countertop overhang lip
+    counter = rounded_rect_pts(bx0 - 12, by0 - 10, bx1 + 12, by0 + 12, 8, 6)
+    c.fill_and_stroke_poly(counter, CREAM_CART, NAVY, 5.5)
+
+    # Big iconic ice-cream cone emblem painted on the front of the cart (NO TEXT!)
+    draw_cart_cone_emblem(c, cx=746, cy=662)
+
+    # Two spoked pushcart wheels
+    draw_wheel(c, 650, 770, 54)
+    draw_wheel(c, 848, 770, 54)
+
+
+def draw_umbrella(c, cx, top_y, base_y, half_w):
+    """Draw a striped coral-and-cream scalloped beach umbrella."""
+    # Umbrella finial ball on top
+    c.fill_and_stroke_circle(cx, top_y - 12, 12, SUN_YELLOW, NAVY, 5.0)
+
+    # 5 arched stripes spanning from -half_w to +half_w
+    fracs = [-1.0, -0.60, -0.20, 0.20, 0.60, 1.0]
+    colors = [CORAL, CREAM_CART, CORAL, CREAM_CART, CORAL]
+
+    # Under-canopy dark shadow arch strictly tucked inside the outer rim
+    under_pts = [(cx - half_w + 14, base_y + 2)]
+    for i in range(25):
+        f = -1.0 + 2.0 * (i / 24.0)
+        under_pts.append((cx + f * (half_w - 14), base_y + 18 - 14 * (f * f)))
+    under_pts.append((cx + half_w - 14, base_y - 16))
+    under_pts.append((cx - half_w + 14, base_y - 16))
+    c.fill_and_stroke_poly(under_pts, CORAL_DARK, NAVY, 5.5)
+
+    # Draw each alternating panel from top apex to scalloped bottom edge
+    for idx in range(5):
+        f0, f1 = fracs[idx], fracs[idx + 1]
+        x0 = cx + f0 * half_w
+        x1 = cx + f1 * half_w
+        xm = 0.5 * (x0 + x1)
+        hem0 = base_y - 6 * (1.0 - f0 * f0)
+        hem1 = base_y - 6 * (1.0 - f1 * f1)
+        hem_mid = max(hem0, hem1) + 17
+
+        left_edge = quad_bezier(
+            (cx, top_y),
+            (cx + f0 * half_w * 0.76, top_y + (hem0 - top_y) * 0.34),
+            (x0, hem0),
+            14,
+        )
+        bottom_scallop = quad_bezier((x0, hem0), (xm, hem_mid), (x1, hem1), 10)
+        right_edge = quad_bezier(
+            (x1, hem1),
+            (cx + f1 * half_w * 0.76, top_y + (hem1 - top_y) * 0.34),
+            (cx, top_y),
+            14,
+        )
+
+        panel = left_edge + bottom_scallop[1:] + right_edge[1:-1]
+        c.fill_polygon(panel, colors[idx])
+        if idx == 4:
+            # Subtle halftone shadow on rightmost panel
+            c.halftone_in_poly(panel, CORAL_DARK, spacing=11.0, dot_r=2.1)
+        c.stroke_polyline(panel, 5.5, NAVY, closed=True)
+
+    # Little center cap where ribs meet
+    c.fill_circle(cx, top_y + 3, 8, NAVY)
+
+
+def draw_cart_cone_emblem(c, cx, cy):
+    """Bold painted double-scoop cone illustration on cart front (zero text)."""
+    # Waffle cone triangle
+    cone = [(cx - 28, cy - 6), (cx + 28, cy - 6), (cx, cy + 54)]
+    c.fill_polygon(cone, WAFFLE)
+    # Waffle diagonal cross-hatch kept strictly inside the triangle walls
+    c.fill_capsule(cx - 18, cy - 3, cx + 10, cy + 28, 1.7, WAFFLE_DARK)
+    c.fill_capsule(cx - 6, cy - 3, cx + 16, cy + 20, 1.7, WAFFLE_DARK)
+    c.fill_capsule(cx + 18, cy - 3, cx - 10, cy + 28, 1.7, WAFFLE_DARK)
+    c.fill_capsule(cx + 6, cy - 3, cx - 16, cy + 20, 1.7, WAFFLE_DARK)
+    c.fill_capsule(cx - 12, cy + 22, cx + 6, cy + 40, 1.7, WAFFLE_DARK)
+    c.fill_capsule(cx + 12, cy + 22, cx - 6, cy + 40, 1.7, WAFFLE_DARK)
+    c.stroke_polyline(cone, 5.0, NAVY, closed=True)
+
+    # Bottom mint scoop & top coral scoop
+    c.fill_and_stroke_circle(cx - 10, cy - 18, 22, MINT, NAVY, 5.0)
+    c.fill_and_stroke_circle(cx + 12, cy - 22, 22, CORAL, NAVY, 5.0)
+    c.fill_circle(cx + 6, cy - 30, 5.5, CORAL_LIGHT)
+    # Cherry on top!
+    c.fill_and_stroke_circle(cx + 4, cy - 47, 8.5, CORAL_DARK, NAVY, 4.0)
+
+
+def draw_wheel(c, cx, cy, r):
+    c.fill_and_stroke_circle(cx, cy, r, NAVY, NAVY, 0)
+    c.fill_circle(cx, cy, r - 12, CREAM_CART)
+    c.fill_circle(cx, cy, r - 18, NAVY)
+    c.fill_circle(cx, cy, r - 22, CREAM_CART)
+    # 6 crisp spokes
+    for i in range(6):
+        ang = math.radians(i * 60 + 15)
+        x1 = cx + math.cos(ang) * (r - 20)
+        y1 = cy + math.sin(ang) * (r - 20)
+        c.fill_capsule(cx, cy, x1, y1, 2.8, NAVY)
+    c.fill_and_stroke_circle(cx, cy, 13, CORAL, NAVY, 4.5)
+    c.fill_circle(cx, cy, 4.5, CREAM_CART)
+
+
+def draw_ooze_drip(c, cx, cy, length, width, fill_col=SNOW_WHITE, stroke_w=5.5):
+    """Draw a softly flared organic melt tongue flowing seamlessly off a snow edge."""
+    hw_top = width * 0.62
+    hw_mid = width * 0.34
+    hw_bot = width * 0.44
+    # Smooth curved left wall -> rounded bottom tip -> right wall
+    left_wall = cubic_bezier(
+        (cx - hw_top, cy - 2),
+        (cx - hw_mid * 0.85, cy + length * 0.32),
+        (cx - hw_bot, cy + length * 0.72),
+        (cx, cy + length),
+        12,
+    )
+    right_wall = cubic_bezier(
+        (cx, cy + length),
+        (cx + hw_bot, cy + length * 0.72),
+        (cx + hw_mid * 0.85, cy + length * 0.32),
+        (cx + hw_top, cy - 2),
+        12,
+    )
+    # Build closed fill polygon (extended slightly upward into parent snow)
+    fill_poly = [(cx - hw_top, cy - 10)] + left_wall + right_wall[1:] + [(cx + hw_top, cy - 10)]
+    c.fill_polygon(fill_poly, fill_col)
+    # Stroke ONLY the outer drip curve (open polyline!) so the top merges seamlessly!
+    outer_curve = left_wall + right_wall[1:]
+    c.stroke_polyline(outer_curve, stroke_w, NAVY, closed=False)
+    # Cover tiny endcap nubs at top with parent snow color for a true seamless blend
+    c.fill_ellipse(cx, cy - 7, hw_top * 0.82, 6.5, fill_col)
+
+
+def draw_snowman_hero(c):
+    """Draw the huge melting snowman ice-cream vendor center-left."""
+    # 1. Sand shadow under melt puddle
+    c.fill_ellipse(320, 868, 212, 58, SAND_SHADOW)
+
+    # 2. Big glossy melt PUDDLE spreading wide at his base
+    puddle_ctrl = [
+        (104, 838), (148, 798), (228, 782), (326, 778),
+        (424, 786), (496, 812), (518, 846), (484, 888),
+        (404, 906), (312, 914), (210, 904), (136, 880),
+    ]
+    puddle_pts = catmull_rom_closed(puddle_ctrl, steps=10)
+    c.fill_and_stroke_poly(puddle_pts, PUDDLE_LIGHT, NAVY, 6.5)
+
+    # Inner deeper water shadow under the melting snow base
+    puddle_inner = catmull_rom_closed([
+        (168, 836), (232, 804), (324, 800), (420, 812),
+        (462, 846), (412, 878), (308, 884), (202, 872),
+    ], steps=8)
+    c.fill_polygon(puddle_inner, PUDDLE_DEEP)
+
+    # Glossy white puddle specular reflections
+    gloss1 = quad_bezier((144, 846), (172, 868), (218, 876), 12)
+    c.stroke_polyline(gloss1, 6.5, SNOW_WHITE, closed=False)
+    gloss2 = quad_bezier((408, 878), (460, 868), (484, 846), 12)
+    c.stroke_polyline(gloss2, 6.0, SNOW_WHITE, closed=False)
+    c.fill_ellipse(174, 822, 16, 6, SNOW_WHITE)
+
+    # Splash droplets popping outward around the melt puddle
+    for dx, dy, r in [(92, 804, 8.5), (118, 780, 5.5), (144, 770, 4.5)]:
+        c.fill_and_stroke_circle(dx, dy, r, PUDDLE_LIGHT, NAVY, 4.0)
+        c.fill_circle(dx - 2, dy - 2, r * 0.32, SNOW_WHITE)
+
+    # 3. Left twig arm (waving bravely!) — drawn behind middle body edge
+    draw_left_waving_arm(c)
+
+    # 4. Bottom sagging snow blob (heavily slumping rightward into the puddle!)
+    base_ctrl = [
+        (182, 796), (178, 728), (208, 658), (288, 626),
+        (384, 636), (446, 694), (468, 772), (486, 818),
+        (444, 846), (392, 834), (344, 856), (286, 838),
+        (234, 852), (192, 828),
+    ]
+    base_pts = catmull_rom_closed(base_ctrl, steps=10)
+    c.fill_polygon(base_pts, SNOW_WHITE)
+
+    # Ice-blue shading + halftone dots on left/bottom shaded side of base tier
+    base_shade = catmull_rom_closed([
+        (182, 796), (178, 728), (208, 658), (258, 646),
+        (240, 728), (268, 792), (350, 816), (440, 818),
+        (444, 846), (344, 856), (234, 852), (192, 828),
+    ], steps=8)
+    c.fill_polygon(base_shade, SNOW_SHADE)
+    c.halftone_in_poly(base_shade, PUDDLE_LIGHT, spacing=13.0, dot_r=2.1)
+    c.stroke_polyline(base_pts, 7.0, NAVY, closed=True)
+
+    # Seamless melting snow ooze tongues flowing into the puddle
+    draw_ooze_drip(c, 236, 842, 34, 26, SNOW_SHADE, 5.5)
+    draw_ooze_drip(c, 344, 846, 38, 28, SNOW_WHITE, 5.5)
+    draw_ooze_drip(c, 438, 836, 32, 24, SNOW_WHITE, 5.5)
+
+    # 5. Middle sagging snow blob (visibly leaning & bulging right!)
+    mid_ctrl = [
+        (202, 578), (204, 496), (244, 442), (316, 434),
+        (388, 456), (424, 514), (434, 584), (412, 646),
+        (340, 666), (254, 658), (212, 626),
+    ]
+    mid_pts = catmull_rom_closed(mid_ctrl, steps=10)
+    c.fill_polygon(mid_pts, SNOW_WHITE)
+
+    mid_shade = catmull_rom_closed([
+        (202, 578), (204, 496), (244, 442), (268, 454),
+        (250, 534), (274, 616), (362, 638), (402, 638),
+        (340, 666), (254, 658), (212, 626),
+    ], steps=8)
+    c.fill_polygon(mid_shade, SNOW_SHADE)
+    c.halftone_in_poly(mid_shade, PUDDLE_LIGHT, spacing=13.0, dot_r=2.0)
+    c.stroke_polyline(mid_pts, 7.0, NAVY, closed=True)
+
+    # One bold melt drip oozing off his sagging right shoulder edge above the apron
+    draw_ooze_drip(c, 414, 578, 34, 22, SNOW_WHITE, 5.2)
+
+    # Three dark coal buttons — slightly askew/sliding downward from melting!
+    for bx, by, br in [(308, 490, 11.5), (318, 534, 11.5), (332, 578, 10.5)]:
+        c.fill_circle(bx, by, br, NAVY)
+        c.fill_circle(bx - 3, by - 3, 3.0, SNOW_MID)
+
+    # 6. Vendor apron tied around his sagging waist!
+    draw_vendor_apron(c)
+
+    # 7. Right twig arm holding a dripping double-scoop ice-cream cone toward the crab!
+    draw_right_cone_arm(c)
+
+    # 8. Head (rounder, slightly squished & tilting right from the heat!)
     head_ctrl = [
-        (248, 326),
-        (258, 260),
-        (300, 232),
-        (344, 226),
-        (392, 234),
-        (432, 264),
-        (442, 330),
-        (424, 396),
-        (398, 418),
-        (376, 446),  # fused right-chin snow drip lobe
-        (362, 418),
-        (338, 422),
-        (308, 444),  # fused left-chin snow drip lobe
-        (292, 414),
-        (260, 388),
+        (216, 356), (222, 296), (266, 260), (332, 260),
+        (384, 292), (402, 348), (390, 410), (350, 444),
+        (284, 446), (232, 414),
     ]
-    head_pts = smooth_closed_curve(head_ctrl, 14)
-    draw.polygon(spts(head_pts), fill=SNOW_MAIN)
+    head_pts = catmull_rom_closed(head_ctrl, steps=10)
+    c.fill_polygon(head_pts, SNOW_WHITE)
 
-    # Cool glacier-blue cel shadow along right cheek & melting jaw
-    head_shade = [
-        (386, 238),
-        (430, 268),
-        (440, 332),
-        (422, 396),
-        (398, 416),
-        (376, 442),
-        (364, 414),
-        (394, 368),
-        (402, 294),
+    head_shade = catmull_rom_closed([
+        (216, 356), (222, 296), (260, 266), (264, 308),
+        (262, 376), (308, 422), (368, 424), (350, 444),
+        (284, 446), (232, 414),
+    ], steps=8)
+    c.fill_polygon(head_shade, SNOW_SHADE)
+    c.stroke_polyline(head_pts, 7.0, NAVY, closed=True)
+
+    # Seamless melting snow drip oozing off his chin
+    draw_ooze_drip(c, 256, 428, 34, 22, SNOW_SHADE, 5.2)
+
+    # Nervous sweat / melt droplets popping off his brow
+    for sx, sy, ang in [(200, 304, 52), (192, 342, 72), (414, 302, -45)]:
+        sweat = teardrop_pts(sx, sy, 26, 14, ang)
+        c.fill_and_stroke_poly(sweat, PUDDLE_LIGHT, NAVY, 4.2)
+
+    # 9. Vendor paper cap (classic folded soda-jerk cap, jaunty tilt!)
+    draw_vendor_cap(c)
+
+    # 10. Face: nervous sideways coal eyes, worried brows, rosy cheek, brave forced smile,
+    #     and the signature DROOPING bent orange carrot nose!
+    draw_snowman_face(c)
+
+    # 11. Wavy heat shimmer lines rising off his head!
+    draw_heat_lines(c)
+
+
+def draw_vendor_apron(c):
+    """Coral-and-cream striped vendor apron with pocket and side waist ties."""
+    # Waist strap curving around sagging middle
+    strap = catmull_rom_closed([
+        (208, 594), (264, 610), (348, 614), (420, 598),
+        (422, 616), (348, 632), (262, 628), (206, 612),
+    ], steps=6)
+    c.fill_and_stroke_poly(strap, CORAL, NAVY, 5.5)
+
+    # Dangling ribbon tie on left side
+    tie1 = quad_bezier((208, 606), (180, 632), (174, 668), 10)
+    tie2 = quad_bezier((208, 610), (194, 646), (200, 678), 10)
+    c.stroke_polyline(tie1, 10.5, NAVY, closed=False)
+    c.stroke_polyline(tie1, 5.0, CORAL, closed=False)
+    c.stroke_polyline(tie2, 10.5, NAVY, closed=False)
+    c.stroke_polyline(tie2, 5.0, CORAL, closed=False)
+
+    # Apron front cloth drooping over his belly
+    apron_pts = [
+        (246, 618), (394, 620), (408, 730), (324, 744), (234, 724),
     ]
-    draw.polygon(spts(smooth_closed_curve(head_shade, 12)), fill=SNOW_SHADOW)
-    stroke_closed(draw, head_pts, width=5.2, color=INK)
+    c.fill_polygon(apron_pts, CREAM_CART)
+    # Vertical coral vendor stripes
+    for sx in (260, 296, 332, 368):
+        stripe = [(sx, 619), (sx + 18, 619), (sx + 20, 734), (sx - 2, 734)]
+        c.fill_polygon(stripe, CORAL)
+    # Re-outline apron cleanly
+    c.stroke_polyline(apron_pts, 6.0, NAVY, closed=True)
 
-    # Extra glossy melt water drops falling from fused chin lobes & cap brim!
-    draw_teardrop(draw, 308, 446, 28, 7.2, fill=DRIP_FILL, width=3.0)
-    draw_teardrop(draw, 376, 448, 32, 8.0, fill=DRIP_FILL, width=3.0)
-    draw_teardrop(draw, 266, 280, 24, 6.5, fill=DRIP_FILL, width=2.8, angle_deg=14)
-    draw_teardrop(draw, 426, 296, 26, 7.0, fill=DRIP_FILL, width=2.8, angle_deg=-12)
-    draw_teardrop(draw, 416, 408, 36, 8.8, fill=DRIP_FILL, width=3.0)
+    # Front pocket on apron
+    pocket = rounded_rect_pts(284, 662, 358, 712, 10, 6)
+    c.fill_and_stroke_poly(pocket, CREAM_CART, NAVY, 5.0)
+    c.fill_rect(288, 665, 354, 676, CORAL)
+    c.fill_rect(286, 674, 356, 678, NAVY)
 
-    # --- 9. FACE: Earnest eyes, rosy cheeks, wide BRAVE GRIN, cleanly-spaced DROOPING CARROT ---
-    # Rosy overheated cheeks
-    inked_ellipse(draw, 284, 356, 19, 11.5, fill=BLUSH, width=0)
-    inked_ellipse(draw, 404, 354, 19, 11.5, fill=BLUSH, width=0)
 
-    # Glossy expressive coal eyes with lively catchlights
-    for ex, ey in [(310, 310), (376, 308)]:
-        inked_ellipse(draw, ex, ey, 14.0, 15.5, fill=COAL, width=3.2)
-        inked_ellipse(draw, ex - 4.2, ey - 5.2, 4.8, 4.8, fill=SNOW_MAIN, width=0)
-        inked_ellipse(draw, ex + 4.2, ey + 4.2, 2.3, 2.3, fill=COAL_HI, width=0)
-
-    # Earnest "smiling through the melt" tilted-up inner eyebrows
-    stroke_open(draw, quad_bezier((288, 288), (304, 282), (324, 276)), width=5.0, color=INK)
-    stroke_open(draw, quad_bezier((364, 275), (384, 280), (400, 288)), width=5.0, color=INK)
-
-    # Brave, wide, slightly strained arched coal-pebble grin (kept cleanly below the drooping carrot!)
-    smile_dots = [
-        (294, 372, 6.8),
-        (310, 386, 7.8),
-        (328, 394, 8.2),
-        (348, 396, 8.2),
-        (368, 392, 7.8),
-        (385, 383, 7.4),
-        (398, 370, 6.8),
+def draw_vendor_cap(c):
+    """Crisp folded white soda-jerk paper cap tilted jauntily on his head."""
+    # Cap crown tilted playfully slightly right
+    crown = [
+        (234, 270), (248, 200), (318, 192), (386, 214), (374, 282),
     ]
-    stroke_open(draw, quad_bezier((283, 365), (288, 376), (297, 380)), width=3.0, color=INK_SOFT)
-    stroke_open(draw, quad_bezier((409, 363), (404, 374), (395, 378)), width=3.0, color=INK_SOFT)
-    for sx_d, sy_d, sr in smile_dots:
-        inked_ellipse(draw, sx_d, sy_d, sr, sr * 0.9, fill=COAL, width=2.4)
-        inked_ellipse(draw, sx_d - 2, sy_d - 2, 2.2, 1.8, fill=COAL_HI, width=0)
+    c.fill_polygon(crown, CREAM_CART)
+    # Fold crease line inside paper cap
+    c.fill_polygon([(248, 200), (318, 192), (326, 218), (252, 224)], SNOW_MID)
+    c.stroke_polyline(crown, 6.0, NAVY, closed=True)
 
-    # DROOPING CARROT NOSE (bent sharply downward past the right cheek, clear of the grin!)
-    nose_top = cubic_bezier((342, 322), (384, 314), (422, 326), (434, 372), 18)
-    nose_bot = cubic_bezier((434, 372), (408, 354), (382, 344), (338, 346), 18)
-    nose_poly = nose_top + nose_bot[1:]
-    inked_polygon(draw, nose_poly, fill=CARROT, width=4.2)
-    nose_sh = [(342, 340), (380, 340), (428, 368), (404, 354), (374, 346), (340, 346)]
-    draw.polygon(spts(nose_sh), fill=CARROT_SHADOW)
-    stroke_closed(draw, nose_poly, width=4.2, color=INK)
-    stroke_open(draw, [(362, 322), (359, 336)], width=2.6, color=INK)
-    stroke_open(draw, [(384, 324), (379, 337)], width=2.6, color=INK)
-    stroke_open(draw, [(406, 334), (400, 345)], width=2.4, color=INK)
-    # Glossy drop hanging right off the drooping carrot tip!
-    draw_teardrop(draw, 434, 374, 24, 6.2, fill=DRIP_FILL, width=2.6)
+    # Folded brim band with coral vendor stripe
+    brim = catmull_rom_closed([
+        (226, 268), (306, 254), (382, 280),
+        (378, 302), (304, 278), (230, 292),
+    ], steps=6)
+    c.fill_and_stroke_poly(brim, CREAM_CART, NAVY, 5.5)
 
-    # --- 10. OVERSIZED RETRO VENDOR PAPER CAP (tilted cheerfully on melting head) ---
-    cap_cx, cap_cy = 342.0, 232.0
-    c_ang = math.radians(-8.0)
-    cc, cs = math.cos(c_ang), math.sin(c_ang)
+    # Coral trim stripe along the brim
+    trim = quad_bezier((240, 278), (306, 264), (368, 288), 12)
+    c.stroke_polyline(trim, 8.0, CORAL, closed=False)
 
-    def cpt(dx: float, dy: float) -> Point:
-        return (cap_cx + dx * cc - dy * cs, cap_cy + dx * cs + dy * cc)
 
-    cap_crown = [
-        cpt(-84, 14),
-        cpt(-76, -48),
-        cpt(-28, -60),
-        cpt(0, -48),
-        cpt(32, -60),
-        cpt(78, -46),
-        cpt(86, 14),
+def draw_snowman_face(c):
+    """Expressive comic face: sideways nervous eyes, brave forced grin, drooping carrot."""
+    # Rosy coral cheeks
+    c.fill_ellipse(256, 378, 20, 12, CORAL_LIGHT)
+    c.fill_ellipse(358, 384, 17, 10, CORAL_LIGHT)
+
+    # Coal eyes looking nervously sideways (rightward toward blazing sun!)
+    for ex, ey in [(274, 330), (338, 326)]:
+        c.fill_and_stroke_ellipse(ex, ey, 16, 18, SNOW_WHITE, NAVY, 4.5)
+        c.fill_circle(ex + 6, ey - 2, 8.5, NAVY)
+        c.fill_circle(ex + 3, ey - 6, 3.0, SNOW_WHITE)
+
+    # Worried arched eyebrows
+    brow_l = quad_bezier((252, 304), (270, 292), (288, 302), 10)
+    brow_r = quad_bezier((324, 298), (342, 286), (360, 298), 10)
+    c.stroke_polyline(brow_l, 5.5, NAVY, closed=False)
+    c.stroke_polyline(brow_r, 5.5, NAVY, closed=False)
+
+    # Brave forced smile — wide pebble-coal grin clearly legible below the nose!
+    smile_curve = quad_bezier((260, 398), (310, 428), (356, 396), 16)
+    c.stroke_polyline(smile_curve, 5.5, NAVY, closed=False)
+    for sx, sy in [(262, 398), (282, 411), (308, 417), (332, 412), (352, 398)]:
+        c.fill_circle(sx, sy, 6.0, NAVY)
+
+    # DROOPING bent orange carrot nose (curves sharply downward, clear of mouth center!)
+    upper = cubic_bezier((308, 344), (356, 340), (398, 366), (404, 412), 16)
+    lower = cubic_bezier((404, 412), (382, 384), (348, 372), (308, 370), 16)
+    carrot_poly = upper + lower[1:]
+    c.fill_polygon(carrot_poly, CARROT)
+
+    # Shaded underside of drooping carrot
+    shade_lower = cubic_bezier((404, 412), (384, 388), (352, 374), (310, 368), 12)
+    shade_mid = cubic_bezier((310, 360), (352, 362), (386, 380), (404, 412), 12)
+    c.fill_polygon(shade_lower + shade_mid, CARROT_SHADE)
+    c.stroke_polyline(carrot_poly, 5.8, NAVY, closed=True)
+
+    # Little carrot crease marks
+    for p0, p1 in [((328, 348), (324, 364)), ((354, 354), (348, 369)), ((378, 368), (370, 382))]:
+        c.fill_capsule(p0[0], p0[1], p1[0], p1[1], 1.8, NAVY)
+
+    # Tiny shiny melt drop hanging right off the drooping carrot tip!
+    tip_drop = teardrop_pts(406, 416, 26, 13, 0)
+    c.fill_and_stroke_poly(tip_drop, PUDDLE_LIGHT, NAVY, 4.0)
+
+
+def draw_left_waving_arm(c):
+    """Left twig arm waving bravely upward with forked fingers and a melt drip."""
+    arm = [(222, 514), (168, 480), (136, 412)]
+    c.stroke_polyline(arm, 22.0, NAVY, closed=False)
+    c.stroke_polyline(arm, 11.0, TWIG_BROWN, closed=False)
+
+    # Three forked waving twig fingers
+    fingers = [
+        ((136, 412), (104, 388)),
+        ((136, 412), (130, 368)),
+        ((136, 412), (162, 382)),
     ]
-    inked_polygon(draw, cap_crown, fill=CREAM, width=4.6)
-    cap_fold = [cpt(0, -48), cpt(32, -60), cpt(78, -46), cpt(86, 14), cpt(16, 12)]
-    draw.polygon(spts(cap_fold), fill=CREAM_SHADOW)
-    stroke_closed(draw, cap_crown, width=4.6, color=INK)
+    for p0, p1 in fingers:
+        c.fill_capsule(p0[0], p0[1], p1[0], p1[1], 8.0, NAVY)
+        c.fill_capsule(p0[0], p0[1], p1[0], p1[1], 3.8, TWIG_BROWN)
 
-    cap_band = [
-        cpt(-88, 2),
-        cpt(90, 2),
-        cpt(88, 26),
-        cpt(0, 32),
-        cpt(-86, 26),
+    # Small cheerful wave motion arcs with clean spacing around the waving hand
+    for rad in (28, 44):
+        arc = arc_pts(112, 382, rad, rad, 185, 248, 10)
+        c.stroke_polyline(arc, 4.2, NAVY, closed=False)
+
+    # Melt drip hanging right off the elbow!
+    elbow_drip = teardrop_pts(168, 488, 34, 15, 0)
+    c.fill_and_stroke_poly(elbow_drip, PUDDLE_LIGHT, NAVY, 4.2)
+
+
+def draw_right_cone_arm(c):
+    """Right twig arm holding a big colorful ice-cream cone toward the crab."""
+    arm = [(404, 526), (454, 546), (498, 524)]
+    c.stroke_polyline(arm, 22.0, NAVY, closed=False)
+    c.stroke_polyline(arm, 11.0, TWIG_BROWN, closed=False)
+
+    # Ice-cream cone held upright at hand (clean separation from cart!)
+    cx, cy = 508, 514
+    cone = [(cx - 26, cy - 22), (cx + 26, cy - 22), (cx + 2, cy + 56)]
+    c.fill_polygon(cone, WAFFLE)
+    # Waffle texture lines kept strictly inside cone walls
+    c.fill_capsule(cx - 16, cy - 18, cx + 10, cy + 16, 1.8, WAFFLE_DARK)
+    c.fill_capsule(cx - 4, cy - 18, cx + 14, cy + 6, 1.8, WAFFLE_DARK)
+    c.fill_capsule(cx + 16, cy - 18, cx - 10, cy + 16, 1.8, WAFFLE_DARK)
+    c.fill_capsule(cx + 4, cy - 18, cx - 14, cy + 6, 1.8, WAFFLE_DARK)
+    c.stroke_polyline(cone, 5.5, NAVY, closed=True)
+
+    # Double ice-cream scoops (mint + coral + cream top, starting to melt!)
+    c.fill_and_stroke_circle(cx - 10, cy - 38, 24, MINT, NAVY, 5.5)
+    c.fill_and_stroke_circle(cx + 12, cy - 40, 24, CORAL, NAVY, 5.5)
+    c.fill_and_stroke_circle(cx, cy - 66, 22, CREAM_CART, NAVY, 5.5)
+    # Cute pink drip running off the ice cream cone too!
+    cone_drip = teardrop_pts(cx + 30, cy - 24, 28, 13, 0)
+    c.fill_and_stroke_poly(cone_drip, CORAL, NAVY, 4.0)
+
+    # Twig fingers gripping the cone cleanly on top
+    for fy in (510, 524):
+        c.fill_capsule(486, fy, 512, fy + 2, 7.2, NAVY)
+        c.fill_capsule(486, fy, 512, fy + 2, 3.4, TWIG_BROWN)
+
+
+def draw_heat_lines(c):
+    """Wavy heat shimmer lines rising off the snowman's head."""
+    specs = [
+        (246, 180, 70, 10),
+        (308, 166, 82, 12),
+        (370, 184, 68, 10),
     ]
-    inked_polygon(draw, cap_band, fill=CORAL, width=4.6)
-    stroke_open(draw, [cpt(-80, 14), cpt(0, 19), cpt(82, 14)], width=3.2, color=CREAM)
-    # Tiny melt drop peeking right out from under the cap brim!
-    mx, my = cpt(-56, 28)
-    draw_teardrop(draw, mx, my, 20, 5.2, fill=DRIP_FILL, width=2.5)
+    for bx, by, h, amp in specs:
+        pts = []
+        steps = 22
+        for i in range(steps + 1):
+            t = i / steps
+            x = bx + math.sin(t * math.pi * 2.5) * amp
+            y = by - t * h
+            pts.append((x, y))
+        c.stroke_polyline(pts, 9.5, NAVY, closed=False)
+        c.stroke_polyline(pts, 4.5, CORAL if bx == 308 else SUN_WARM, closed=False)
 
 
-def draw_ice_cream_cone(draw: ImageDraw.ImageDraw, cx: float, cy: float) -> None:
-    """Draw a cheerful, intact two-scoop waffle cone held out by the snowman."""
-    # Waffle cone triangle tilted slightly right
-    cone_pts = [(cx - 24, cy - 10), (cx + 26, cy - 4), (cx - 4, cy + 68)]
-    inked_polygon(draw, cone_pts, fill=CONE_WAFFLE, width=4.2)
+def draw_crab_customer(c):
+    """Cute foreground red crab wearing tiny sunglasses, reaching a claw up for ice cream!"""
+    cx, cy = 574, 876
 
-    # Crisp waffle crosshatch lines
-    for t in (0.28, 0.56, 0.80):
-        lx = (cx - 24) * (1 - t) + (cx - 4) * t
-        ly = (cy - 10) * (1 - t) + (cy + 68) * t
-        rx = (cx + 26) * (1 - t) + (cx - 4) * t
-        ry = (cy - 4) * (1 - t) + (cy + 68) * t
-        stroke_open(draw, [(lx + 3, ly), (rx - 3, ry - 6)], width=2.2, color=CONE_DARK)
-    stroke_open(draw, [(cx - 8, cy - 6), (cx + 8, cy + 32)], width=2.2, color=CONE_DARK)
-    stroke_open(draw, [(cx + 8, cy - 4), (cx - 12, cy + 38)], width=2.2, color=CONE_DARK)
-    stroke_closed(draw, cone_pts, width=4.2, color=INK)
+    # Ground shadow on warm sand
+    c.fill_ellipse(cx, cy + 44, 72, 18, SAND_SHADOW)
 
-    # Bottom scoop: creamy vanilla
-    inked_ellipse(draw, cx + 2, cy - 22, 29, 25, fill=SCOOP_VANILLA, width=4.2)
-    # Scalloped scoop ruffle at cone rim
-    for dx in (-18, -5, 9, 21):
-        inked_ellipse(draw, cx + dx, cy - 6, 9, 7, fill=SCOOP_VANILLA, width=3.2)
+    # 3 little legs on each side
+    for side in (-1, 1):
+        for ox, oy, ex, ey in [
+            (36, 12, 72, 26),
+            (32, 22, 66, 42),
+            (24, 30, 52, 52),
+        ]:
+            pts = [(cx + side * ox, cy + oy), (cx + side * (ox + 18), cy + oy + 2), (cx + side * ex, cy + ey)]
+            c.stroke_polyline(pts, 12.0, NAVY, closed=False)
+            c.stroke_polyline(pts, 5.5, CORAL_DARK, closed=False)
 
-    # Top scoop: strawberry pink
-    inked_ellipse(draw, cx + 4, cy - 52, 25, 23, fill=SCOOP_PINK, width=4.2)
-    inked_ellipse(draw, cx - 5, cy - 60, 8, 5, fill=CREAM, width=0)
+    # Left claw reaching HIGH UP eagerly toward the snowman's ice-cream cone!
+    arm_hi = [(cx - 34, cy - 14), (cx - 56, cy - 62), (cx - 60, cy - 112)]
+    c.stroke_polyline(arm_hi, 15.0, NAVY, closed=False)
+    c.stroke_polyline(arm_hi, 7.5, CORAL, closed=False)
+    draw_claw(c, cx - 62, cy - 130, scale=1.12, angle_deg=-12)
 
-    # Bright red cherry + stem on top
-    stroke_open(draw, quad_bezier((cx + 5, cy - 78), (cx + 12, cy - 94), (cx + 22, cy - 95)), width=3.2, color=INK)
-    inked_ellipse(draw, cx + 5, cy - 77, 9, 8.5, fill=CHERRY, width=3.2)
-    inked_ellipse(draw, cx + 2, cy - 80, 3, 2.5, fill=CREAM, width=0)
+    # Right claw raised happily to the side
+    arm_r = [(cx + 42, cy - 8), (cx + 68, cy - 32), (cx + 78, cy - 58)]
+    c.stroke_polyline(arm_r, 14.0, NAVY, closed=False)
+    c.stroke_polyline(arm_r, 7.0, CORAL, closed=False)
+    draw_claw(c, cx + 82, cy - 72, scale=0.88, angle_deg=26)
+
+    # Crab shell body
+    body = catmull_rom_closed([
+        (cx - 56, cy + 4), (cx - 48, cy - 28), (cx, cy - 40),
+        (cx + 48, cy - 28), (cx + 56, cy + 4), (cx + 42, cy + 32),
+        (cx, cy + 38), (cx - 42, cy + 32),
+    ], steps=8)
+    c.fill_polygon(body, CORAL)
+    # Lower body shade
+    belly = catmull_rom_closed([
+        (cx - 50, cy + 12), (cx - 20, cy + 20), (cx + 22, cy + 20),
+        (cx + 50, cy + 12), (cx + 42, cy + 32), (cx, cy + 38), (cx - 42, cy + 32),
+    ], steps=6)
+    c.fill_polygon(belly, CORAL_DARK)
+    c.stroke_polyline(body, 6.0, NAVY, closed=True)
+
+    # Cute shell highlight
+    c.fill_ellipse(cx - 18, cy - 22, 13, 6, CORAL_LIGHT)
+
+    # Two eye stalks
+    for ex in (cx - 18, cx + 18):
+        c.fill_capsule(ex, cy - 34, ex, cy - 54, 7.0, NAVY)
+        c.fill_capsule(ex, cy - 34, ex, cy - 54, 3.2, CORAL)
+
+    # Tiny cool dark-navy sunglasses across the crab's eye stalks!
+    lens_l = rounded_rect_pts(cx - 34, cy - 64, cx - 3, cy - 44, 6, 5)
+    lens_r = rounded_rect_pts(cx + 3, cy - 64, cx + 34, cy - 44, 6, 5)
+    c.fill_capsule(cx - 4, cy - 56, cx + 4, cy - 56, 3.5, NAVY)
+    c.fill_and_stroke_poly(lens_l, NAVY, NAVY, 3.0)
+    c.fill_and_stroke_poly(lens_r, NAVY, NAVY, 3.0)
+    # Crisp white specular lens glints
+    c.fill_capsule(cx - 26, cy - 58, cx - 18, cy - 50, 2.2, SNOW_WHITE)
+    c.fill_capsule(cx + 11, cy - 58, cx + 19, cy - 50, 2.2, SNOW_WHITE)
+
+    # Happy little crab smile!
+    smile = quad_bezier((cx - 16, cy + 4), (cx, cy + 18), (cx + 16, cy + 4), 10)
+    c.stroke_polyline(smile, 4.8, NAVY, closed=False)
 
 
-def draw_crab_customer(draw: ImageDraw.ImageDraw) -> None:
-    """Draw a charming little red beach crab customer holding up a shiny coin, clear of cart wheels!"""
-    cx, cy = 786.0, 916.0
+def draw_claw(c, cx, cy, scale=1.0, angle_deg=0.0):
+    """Draw a rounded open crab pincer claw."""
+    ang = math.radians(angle_deg)
+    ca, sa = math.cos(ang), math.sin(ang)
 
-    # Cast shadow on sand
-    inked_ellipse(draw, cx, cy + 28, 72, 18, fill=SAND_SHADOW, width=0)
+    def xf(lx, ly):
+        lx *= scale
+        ly *= scale
+        return (cx + lx * ca - ly * sa, cy + lx * sa + ly * ca)
 
-    # Three little crab legs on each side
-    left_legs = [
-        [(cx - 38, cy + 6), (cx - 64, cy + 12), (cx - 76, cy + 28)],
-        [(cx - 34, cy + 14), (cx - 56, cy + 22), (cx - 64, cy + 36)],
-        [(cx - 26, cy + 20), (cx - 42, cy + 30), (cx - 46, cy + 42)],
+    # Open pincer silhouette with V-notch on top
+    local = [
+        (0, 18), (-18, 12), (-24, -6), (-14, -24), (-4, -22),
+        (-8, -4), (0, 2), (8, -4), (4, -22), (14, -24),
+        (24, -6), (18, 12),
     ]
-    right_legs = [
-        [(cx + 38, cy + 6), (cx + 64, cy + 12), (cx + 76, cy + 28)],
-        [(cx + 34, cy + 14), (cx + 56, cy + 22), (cx + 64, cy + 36)],
-        [(cx + 26, cy + 20), (cx + 42, cy + 30), (cx + 46, cy + 42)],
-    ]
-    for leg in left_legs + right_legs:
-        stroke_open(draw, leg, width=10.5, color=INK)
-        stroke_open(draw, leg, width=4.8, color=CRAB_RED)
-
-    # Raised left arm holding up a shiny gold coin toward the snowman!
-    stroke_open(draw, [(cx - 32, cy - 6), (cx - 58, cy - 28), (cx - 56, cy - 54)], width=11.0, color=INK)
-    stroke_open(draw, [(cx - 32, cy - 6), (cx - 58, cy - 28), (cx - 56, cy - 54)], width=5.5, color=CRAB_RED)
-
-    # Shiny gold coin held in left claw (no text, just a clean star/glint)
-    coin_x, coin_y = cx - 58, cy - 72
-    inked_ellipse(draw, coin_x, coin_y, 16, 16, fill=COIN_GOLD, width=3.8)
-    inked_ellipse(draw, coin_x, coin_y, 10, 10, fill=COIN_GOLD, outline=COIN_DARK, width=2.2)
-    inked_ellipse(draw, coin_x - 4, coin_y - 5, 4, 3, fill=SUN_CORE, width=0)
-
-    # Left claw gripping coin
-    inked_ellipse(draw, cx - 44, cy - 64, 13, 10, fill=CRAB_RED, width=3.5)
-    inked_ellipse(draw, cx - 72, cy - 62, 11, 9, fill=CRAB_RED, width=3.5)
-
-    # Right claw waving excitedly
-    stroke_open(draw, [(cx + 34, cy - 6), (cx + 60, cy - 24), (cx + 66, cy - 42)], width=11.0, color=INK)
-    stroke_open(draw, [(cx + 34, cy - 6), (cx + 60, cy - 24), (cx + 66, cy - 42)], width=5.5, color=CRAB_RED)
-    claw_r = [(cx + 58, cy - 40), (cx + 50, cy - 62), (cx + 64, cy - 54), (cx + 76, cy - 66), (cx + 78, cy - 42)]
-    inked_polygon(draw, claw_r, fill=CRAB_RED, width=3.8)
-
-    # Eye stalks gazing eagerly UP-LEFT toward the melting snowman & cone
-    for ex_off, ey_off in [(-18, -36), (14, -38)]:
-        stroke_open(draw, [(cx + ex_off * 0.7, cy - 16), (cx + ex_off, cy + ey_off)], width=9.0, color=INK)
-        stroke_open(draw, [(cx + ex_off * 0.7, cy - 16), (cx + ex_off, cy + ey_off)], width=4.2, color=CRAB_RED)
-
-    # Main chunky crab shell body
-    inked_ellipse(draw, cx, cy, 46, 30, fill=CRAB_RED, width=4.5)
-    # Warm coral belly highlight
-    inked_ellipse(draw, cx, cy + 12, 30, 13, fill=CRAB_BELLY, width=0)
-    # Shell highlight glint
-    inked_ellipse(draw, cx - 16, cy - 12, 12, 6, fill=CRAB_BELLY, width=0)
-
-    # Big cute cartoon eyes on stalks looking left-up at the snowman
-    for ex, ey in [(cx - 18, cy - 40), (cx + 14, cy - 42)]:
-        inked_ellipse(draw, ex, ey, 12.5, 13.5, fill=CREAM, width=3.8)
-        inked_ellipse(draw, ex - 3.5, ey - 2.5, 6.0, 6.5, fill=INK, width=0)
-        inked_ellipse(draw, ex - 5.5, ey - 5.0, 2.5, 2.5, fill=SNOW_MAIN, width=0)
-
-    # Tiny amazed/eager 'o' / smile mouth on crab
-    stroke_open(draw, quad_bezier((cx - 12, cy + 4), (cx - 2, cy + 12), (cx + 8, cy + 4)), width=3.4, color=INK)
+    pts = [xf(x, y) for x, y in local]
+    smooth = catmull_rom_closed(pts, steps=4)
+    c.fill_and_stroke_poly(smooth, CORAL, NAVY, 5.0)
 
 
-def render_image() -> Image.Image:
-    img = Image.new("RGBA", (W, H), SKY_TOP + (255,))
-    draw = ImageDraw.Draw(img)
-
-    draw_sky_and_sun(img, draw)
-    draw_ocean_and_beach(draw)
-    draw_melt_puddle(draw)
-    draw_ice_cream_cart(draw)
-    draw_snowman_vendor(draw)
-    draw_crab_customer(draw)
-
-    final_img = img.convert("RGB").resize((OUT_SIZE, OUT_SIZE), Image.Resampling.LANCZOS)
-    return final_img
+def draw_poster_border(c):
+    """Subtle clean cream-and-navy poster frame edge."""
+    # Crisp inner hairline frame gives a finished printmaker poster feel
+    m = 18
+    c.fill_rect(0, 0, 1024, m, CREAM_SKY)
+    c.fill_rect(0, 1024 - m, 1024, 1024, CREAM_SKY)
+    c.fill_rect(0, 0, m, 1024, CREAM_SKY)
+    c.fill_rect(1024 - m, 0, 1024, 1024, CREAM_SKY)
+    frame = [(m, m), (1024 - m, m), (1024 - m, 1024 - m), (m, 1024 - m)]
+    c.stroke_polyline(frame, 6.0, NAVY, closed=True)
 
 
-def save_output(img: Image.Image) -> Path:
-    filename = "snowman-beach.png"
-    script_target = Path(__file__).resolve().parent / filename
+# --- Pure-stdlib PNG Encoder with 2x2 Box Downsample ---
+
+def _png_chunk(chunk_type, data):
+    return (
+        struct.pack(">I", len(data))
+        + chunk_type
+        + data
+        + struct.pack(">I", zlib.crc32(chunk_type + data) & 0xFFFFFFFF)
+    )
+
+
+def encode_downsampled_png(canvas):
+    """2x2 box-downsample canvas to OUT_SIZE x OUT_SIZE and encode as RGB PNG."""
+    out_w = canvas.width // 2
+    out_h = canvas.height // 2
+    rows = canvas.rows
+    scanlines = []
+
+    for oy in range(out_h):
+        ra = rows[oy * 2]
+        rb = rows[oy * 2 + 1]
+        out = bytearray(1 + out_w * 3)
+        out[0] = 0  # PNG filter type 0 (None)
+        out[1::3] = bytes(
+            (p + q + r + s + 2) >> 2
+            for p, q, r, s in zip(ra[0::6], ra[3::6], rb[0::6], rb[3::6])
+        )
+        out[2::3] = bytes(
+            (p + q + r + s + 2) >> 2
+            for p, q, r, s in zip(ra[1::6], ra[4::6], rb[1::6], rb[4::6])
+        )
+        out[3::3] = bytes(
+            (p + q + r + s + 2) >> 2
+            for p, q, r, s in zip(ra[2::6], ra[5::6], rb[2::6], rb[5::6])
+        )
+        scanlines.append(bytes(out))
+
+    raw = b"".join(scanlines)
+    compressed = zlib.compress(raw, level=6)
+    ihdr = struct.pack(">IIBBBBB", out_w, out_h, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _png_chunk(b"IHDR", ihdr)
+        + _png_chunk(b"IDAT", compressed)
+        + _png_chunk(b"IEND", b"")
+    )
+
+
+def render_image():
+    canvas = Canvas(OUT_SIZE, OUT_SIZE, scale=SCALE, bg=CREAM_SKY)
+    draw_background(canvas)
+    draw_ice_cream_cart(canvas)
+    draw_snowman_hero(canvas)
+    draw_crab_customer(canvas)
+    draw_poster_border(canvas)
+    return encode_downsampled_png(canvas)
+
+
+def write_outputs(png_bytes):
+    """Write PNG to /output if present, and also try script dir and cwd safely."""
+    candidates = []
+    if os.path.isdir("/output"):
+        candidates.append("/output/snowman-beach.png")
     try:
-        img.save(script_target, format="PNG", optimize=True)
-        return script_target
-    except OSError:
-        cwd_target = Path.cwd() / filename
-        img.save(cwd_target, format="PNG", optimize=True)
-        return cwd_target
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        candidates.append(os.path.join(script_dir, "snowman-beach.png"))
+    except Exception:
+        pass
+    try:
+        candidates.append(os.path.join(os.getcwd(), "snowman-beach.png"))
+    except Exception:
+        pass
+
+    seen = set()
+    written = []
+    for path in candidates:
+        norm = os.path.normpath(path)
+        if norm in seen:
+            continue
+        seen.add(norm)
+        try:
+            with open(norm, "wb") as f:
+                f.write(png_bytes)
+            written.append(norm)
+        except OSError:
+            continue
+    return written
 
 
-def main() -> int:
-    img = render_image()
-    out_path = save_output(img)
-    print(f"Saved {out_path} ({img.size[0]}x{img.size[1]})")
-    return 0
+def validate_png(png_bytes):
+    """Sanity-check the generated PNG header before writing to disk."""
+    if len(png_bytes) < 33 or png_bytes[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("Invalid PNG signature")
+    w, h, bit_depth, color_type = struct.unpack(">IIBB", png_bytes[16:26])
+    if (w, h, bit_depth, color_type) != (OUT_SIZE, OUT_SIZE, 8, 2):
+        raise ValueError(f"Unexpected PNG IHDR: {w}x{h} bd={bit_depth} ct={color_type}")
+
+
+def main():
+    png_bytes = render_image()
+    validate_png(png_bytes)
+    written = write_outputs(png_bytes)
+    if written:
+        print("Wrote snowman-beach.png to: " + ", ".join(written))
+    else:
+        print("Rendered snowman-beach.png (no writable output directory found)")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
