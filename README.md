@@ -1,34 +1,27 @@
-[![make.fun · u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10](https://make.fun/badge/u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10.svg)](https://make.fun/bounty/u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10?utm_source=github&utm_medium=readme&utm_campaign=u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10)
-[![rank](https://make.fun/badge/u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10/Maden091/snowman-beach/rank.svg)](https://make.fun/bounty/u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10)
-[![reward](https://make.fun/badge/u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10/Maden091/snowman-beach/reward.svg)](https://make.fun/bounty/u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10?utm_source=github&utm_medium=readme&utm_campaign=u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10)
+# Snowman Beach (v5)
 
-# Snowman on His First Beach Job (v4)
+An original `1024x1024` square illustration for the make.fun bounty *"a snowman on his first day at a beach job, an ice cream seller bravely pretending he is not melting"*.
 
-Entry for the make.fun visual bounty **Snowman on his first beach job** (`u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10`).
+## Concept and Visual Direction
 
-## Artwork & Iteration Notes (v3 to v4)
+The comedy rests on contrast that reads at thumbnail size: a single large snowman standing chest-out with a determined, forced smile beside his coral-striped vintage `ICE CREAM` cart—wearing a striped vendor cap, bowtie, and `DAY 1` apron pin while proudly presenting a dripping double-scoop waffle cone—even as sweat flies from his brow, his carrot nose droops, his coal buttons slip, and his lower body slumps into a wide meltwater puddle on hot golden sand.
 
-- **Why v4 changed from v3:** v3 ranked #4295 of 4299 in round 1. Post-mortem showed the piece was a pale, low-contrast watercolor sitting on mostly empty cream paper with a small subject. In pairwise judging at thumbnail size, it disappeared beside saturated entries and its humor read too quietly.
-- **v4 visual direction:** Full-bleed editorial risograph/screenprint poster with heavy uncoated paper grain, halftone shading, and thick dark navy-black ink outlines (no 3D gloss, no smooth airbrush gradients, no cream borders). Deep turquoise sea and sky fill the entire square behind a blazing yellow sun and warm sand, framing a close-up melting snowman that fills ~80% of the 1024x1024 frame.
-- **Visual gag:** Wearing a plain coral-red lifeguard tank top and yellow whistle, the snowman melts hard in the heat with dripping snow, a drooping carrot nose, sliding coal buttons, flying sweat drops, and his fallen top hat adrift in the meltwater puddle below—holding a comically tiny striped umbrella with one stick arm while giving a determined, squeezed-eye thumbs-up with the other.
+Supporting beach details add warmth and life without crowding the main silhouette: a blazing coastal sun, saturated turquoise surf, palm fronds, striped beach umbrella, colorful cart bunting, seagulls, a striped beach ball, a starfish, and a curious red crab eyeing the cold melt puddle.
 
-## Honest Tooling Credit
+## How the Image Was Made
 
-- The illustration in `snowman-beach.png` was generated with Google Gemini's **Nano Banana** image generation model across multiple prompted candidates, inspected at full 1024x1024 resolution and 160x160 thumbnail scale to reject broken umbrella/melting-cloth/mouth artifacts, and saved losslessly as an exact 1024x1024 RGB PNG.
+- **Tooling**: Generated with Nano Banana (Gemini image generation via Antigravity) at native `1024x1024` square resolution, then converted losslessly to `snowman-beach.png` (`1024x1024`, RGB PNG).
+- **Editorial craft**: Directed toward hand-inked matte gouache and watercolor storybook texture with subtle paper grain and saturated coastal contrast—avoiding glossy 3D renders, pale washed palettes, or filler artifacts.
+- **Verification**: Inspected visually at full `1024x1024` size to confirm legibility (`DAY 1`, `ICE CREAM`), clean twig hands, rich saturation, and unambiguous readability of every brief element.
 
-## Files
+## Running the Entrypoint
 
-- `snowman-beach.png` — Exact 1024x1024 RGB PNG artwork.
-- `main.py` — Standard-library-only validator and best-effort exporter.
-- `README.md` — Project notes and honest tooling disclosure.
-- `LICENSE` — MIT License.
-
-## Verification
-
-Run from any working directory (including `/`) using isolated Python mode:
+`main.py` uses only the Python standard library (no Pillow, no third-party packages, no network access). It verifies the PNG signature, `1024x1024` `IHDR` dimensions, chunk CRC-32 checksums, `IDAT`, and `IEND`, then copies `snowman-beach.png` to `/output/snowman-beach.png` on a best-effort basis when `/output` is present and writable (exiting `0` even on read-only filesystems).
 
 ```bash
-python3 -P -s /path/to/main.py
+python3 -P -s main.py
 ```
 
-`main.py` checks the PNG signature, chunk bounds, per-chunk CRC32 checksums, `IHDR` dimensions (`1024x1024`), `IDAT` stream integrity, and `IEND` termination, then copies `snowman-beach.png` to `/output/entry.png` and `/output/snowman-beach.png` on a best-effort basis (exiting `0` even on a read-only filesystem).
+## License
+
+MIT — see [LICENSE](LICENSE).
