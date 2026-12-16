@@ -1,29 +1,23 @@
-[![make.fun · u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10](https://make.fun/badge/u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10.svg)](https://make.fun/bounty/u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10?utm_source=github&utm_medium=readme&utm_campaign=u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10)
-[![rank](https://make.fun/badge/u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10/Maden091/snowman-beach/rank.svg)](https://make.fun/bounty/u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10)
-[![reward](https://make.fun/badge/u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10/Maden091/snowman-beach/reward.svg)](https://make.fun/bounty/u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10?utm_source=github&utm_medium=readme&utm_campaign=u-gentle-badger-68-snowman-on-his-first-beach-job-the-68acad10)
+# Snowman on His First Beach Job
 
-# Melting Snowman Beach Ice-Cream Vendor
+An original 1024×1024 square illustration of a snowman on his first day working as a beach ice-cream seller, cheerfully pretending he is not melting under the midday sun.
 
-A 1024x1024 mid-century seaside poster illustration of a melting snowman on his first day working as a beach ice-cream vendor. Under a bright summer sun with rising heat shimmer, the snowman wears a paper vendor cap and striped apron while sweating into a blue melt puddle beneath his drooping carrot nose, waving with one twig arm and holding out a triple-scoop waffle cone with the other beside his striped-umbrella ice-cream cart as a sunglasses-wearing crab reaches up eagerly from the sand.
+## Concept & Visual Direction
 
-## Requirements
+- **Joke at a glance:** A beaming, slightly slumping snowman wears a tilted striped paper vendor cap and a faded-coral apron while proudly offering a dripping two-scoop strawberry-and-pistachio cone. Heavy sweat beads, a drooping carrot nose, a wide meltwater puddle with a dropped coal button, and a striped cart umbrella that shades the ice cream instead of him make the premise readable immediately at thumbnail size.
+- **Editorial craft (unslop direction):** Hand-drawn dark-sepia ink linework with soft watercolor washes on warm toothy cream paper and a deliberately limited coastal palette (marigold sun, warm ochre sand, muted cerulean sea, dusty coral-and-cream stripes, cool slate snow shadows). No 3D CGI gloss, no airbrushed gradients, no text, no logos, and no known characters.
 
-- Python 3 (standard library only: `math`, `os`, `struct`, `zlib`)
-- No third-party packages, no Pillow, and no external assets (includes a custom 2x supersampled rasterizer and PNG encoder)
+## How the Image Was Made
 
-## Usage
+- `snowman-beach.png` was generated with **Nano Banana** (Gemini image generation) using an editorial watercolor-and-ink prompt crafted for instant thumbnail clarity and matte print texture, then inspected at full 1024×1024 resolution and saved losslessly as an exact 1024×1024 RGB PNG.
 
-Run the generator from this directory or via its full path:
+## Delivery Script (`main.py`)
 
-```bash
-python3 main.py
-```
+`main.py` uses only the Python standard library (no Pillow, no network, deterministic):
 
-## Output
-
-- If `/output` exists and is writable, the script writes `/output/snowman-beach.png`.
-- It also writes `snowman-beach.png` into the script directory (and the current working directory if writable), serving as a fallback when `/output` is not present.
-- `snowman-beach.png` is the included 1024x1024 rendered result generated directly by `main.py`.
+1. Locates the bundled `snowman-beach.png` beside `main.py`.
+2. Validates the PNG signature, IHDR chunk structure, CRC32 checksum, 8-bit RGB/RGBA format, exact `1024x1024` dimensions, and trailing `IEND` chunk.
+3. Writes the validated image to `/output/entry.png` and `/output/snowman-beach.png` when `/output` exists, skips writing to filesystem root `/`, and treats local filesystem writes as best-effort (`try`/`except OSError`) so execution exits `0` cleanly on read-only filesystems (including `python3 -P -s /bot/main.py` from cwd `/`).
 
 ## License
 
